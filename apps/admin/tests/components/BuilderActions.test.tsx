@@ -1,8 +1,149 @@
-import { describe, expect, it, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, expect, it, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { ConfirmDelete } from "@/components/ConfirmDelete";
 import { FieldTable } from "@/components/FieldTable";
-import type { RegistryField } from "@/lib/types";
+import { ApiRequestError } from "@/lib/api-client";
+import type { RegistryField, RegistryView } from "@/lib/types";
+
+// Controllable router/auth state for the gating-matrix tests (T108).
+// File-level vi.mock overrides the static next/navigation stub in
+// tests/setup.ts so each test can drive search params + assert redirects.
+const navState = vi.hoisted(() => ({
+  replace: vi.fn(),
+  params: new URLSearchParams(),
+}));
+const authState = vi.hoisted(() => ({
+  permissions: [] as string[],
+  stashDraft: vi.fn(),
+  takeDraft: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: navState.replace, prefetch: vi.fn() }),
+  usePathname: () => "/content-types/",
+  useSearchParams: () => navState.params,
+}));
+
+vi.mock("@/lib/auth", () => ({
+  useAuth: () => ({
+    principal: {
+      user: { id: "u1", email: "author@example.com", name: "A", isSuperAdmin: false, isActive: true },
+      permissions: authState.permissions,
+    },
+    loading: false,
+    drafts: {},
+    signIn: vi.fn(),
+    signOut: vi.fn(),
+    can: (p: string) => authState.permissions.includes(p),
+    stashDraft: authState.stashDraft,
+    takeDraft: authState.takeDraft,
+  }),
+}));
+
+const listContentTypes = vi.fn();
+const listComponents = vi.fn();
+const getContentType = vi.fn();
+const createContentType = vi.fn();
+const updateContentType = vi.fn();
+const deleteContentType = vi.fn();
+
+vi.mock("@/lib/api-client", async (importOriginal) => {
+  const orig = await importOriginal<typeof import("@/lib/api-client")>();
+  return {
+    ...orig,
+    listContentTypes: (...args: unknown[]) => listContentTypes(...args),
+    listComponents: (...args: unknown[]) => listComponents(...args),
+    getContentType: (...args: unknown[]) => getContentType(...args),
+    createContentType: (...args: unknown[]) => createContentType(...args),
+    updateContentType: (...args: unknown[]) => updateContentType(...args),
+    deleteContentType: (...args: unknown[]) => deleteContentType(...args),
+  };
+});
+
+import ContentTypesPage from "@/app/content-types/page";
+
+function view(overrides: Partial<RegistryView> = {}): RegistryView {
+  return {
+    id: "ct1",
+    name: "post",
+    kind: "collection",
+    collectionSlug: "posts",
+    displayName: "Posts",
+    description: null,
+    isLocalized: false,
+    hasDraftPublish: true,
+    activeSchemaVersion: 3,
+    fields: [],
+    ...overrides,
+  };
+}
+
+describe("Builder gating matrix (T108/US4)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authState.permissions = [];
+    authState.takeDraft.mockReturnValue(undefined);
+    navState.params = new URLSearchParams();
+    listContentTypes.mockResolvedValue({ data: [view()] });
+    listComponents.mockResolvedValue({ data: [] });
+    getContentType.mockResolvedValue(view());
+  });
+
+  it("Author (read-only) renders zero mutation buttons but read views intact", async () => {
+    authState.permissions = ["content-type.read"];
+    navState.params = new URLSearchParams("type=ct1");
+    render(<ContentTypesPage />);
+    await waitFor(() => expect(screen.getByRole("heading", { name: /posts/i })).toBeTruthy());
+    expect(screen.getByRole("heading", { name: /fields/i })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /new content type/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /edit type/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /delete type/i })).toBeNull();
+  });
+
+  it("update-only set: edit present, delete absent", async () => {
+    authState.permissions = ["content-type.read", "content-type.update"];
+    navState.params = new URLSearchParams("type=ct1");
+    render(<ContentTypesPage />);
+    await waitFor(() => expect(screen.getByRole("button", { name: /edit type/i })).toBeTruthy());
+    expect(screen.queryByRole("button", { name: /delete type/i })).toBeNull();
+  });
+
+  it("403 from mocked client ⇒ inline not-permitted notice, no crash", async () => {
+    authState.permissions = ["content-type.read", "content-type.create"];
+    navState.params = new URLSearchParams("action=new-type");
+    createContentType.mockRejectedValue(new ApiRequestError(403, "Forbidden"));
+    render(<ContentTypesPage />);
+    await waitFor(() => expect(screen.getByLabelText("Name")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "product" } });
+    fireEvent.change(screen.getByLabelText("Collection slug"), { target: { value: "products" } });
+    fireEvent.click(screen.getByRole("button", { name: /create type/i }));
+    await waitFor(() => expect(createContentType).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /not permitted: content-type\.create is required/i,
+    );
+    // Draft preserved: the rejected values are still in the inputs.
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("product");
+  });
+
+  it("401 ⇒ stash draft + login redirect with returnTo", async () => {
+    authState.permissions = ["content-type.read", "content-type.create"];
+    navState.params = new URLSearchParams("action=new-type");
+    createContentType.mockRejectedValue(new ApiRequestError(401, "Unauthorized"));
+    render(<ContentTypesPage />);
+    await waitFor(() => expect(screen.getByLabelText("Name")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "product" } });
+    fireEvent.change(screen.getByLabelText("Collection slug"), { target: { value: "products" } });
+    fireEvent.click(screen.getByRole("button", { name: /create type/i }));
+    await waitFor(() => expect(createContentType).toHaveBeenCalledTimes(1));
+    expect(authState.stashDraft).toHaveBeenCalledWith(
+      "builder:type-draft:new-type",
+      expect.objectContaining({ name: "product", collectionSlug: "products" }),
+    );
+    expect(navState.replace).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/login\?returnTo=/),
+    );
+  });
+});
 
 function field(overrides: Partial<RegistryField> = {}): RegistryField {
   return {
