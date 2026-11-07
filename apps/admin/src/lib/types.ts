@@ -203,3 +203,75 @@ export const UNAUTHORIZED = Symbol("UNAUTHORIZED");
 export function isUnauthorized(e: unknown): boolean {
   return e === UNAUTHORIZED || (typeof e === "object" && e !== null && (e as ApiError).status === 401);
 }
+
+// --- Slice 7 builder drafts (specs/007-content-type-builder/data-model.md) ---
+// Draft state for builder forms; mapped to Create*Input in api-client.ts on submit.
+
+/** Draft state for the type form. `kind` is creation-only (FR-108). */
+export interface TypeDraft {
+  name: string;
+  kind: "collection" | "single";
+  collectionSlug: string;
+  displayName: string;
+  description: string;
+  isLocalized: boolean;
+  hasDraftPublish: boolean;
+}
+
+/** Draft state for the component form. `name` is creation-only. */
+export interface ComponentDraft {
+  name: string;
+  displayName: string;
+  category: string;
+}
+
+/** A field owner — exactly one of content-type / component. */
+export interface FieldOwner {
+  kind: "content-type" | "component";
+  id: string;
+}
+
+/** Draft state for the field form, both owners. */
+export interface FieldDraft {
+  owner: FieldOwner;
+  /** Set when editing an existing field. */
+  fieldId?: string;
+  /** Creation-only in practice; renames constrained per R-07-02. */
+  name: string;
+  label: string;
+  /** One of the 16 VALID_FIELD_TYPES; changing an existing field's type requires confirm (R-07-02). */
+  fieldType: string;
+  required: boolean;
+  localized: boolean;
+  searchable: boolean;
+  /** "" = none. */
+  uniqueScope: string;
+  /** JSON text; validated client-side before send. */
+  defaultValue: string;
+  /** Managed via move up/down, not free entry (FR-106). */
+  sortOrder: number;
+  /** JSON text for `validation` (enum options etc.). */
+  validationText: string;
+  /** JSON text | "". */
+  relationConfigText: string;
+  /** JSON text | "". */
+  componentConfigText: string;
+  /** JSON text | "". */
+  dynamiczoneConfigText: string;
+  /** JSON text | "". */
+  mediaConfigText: string;
+}
+
+/** Builder action the content-types page is currently performing (drives search-param state). */
+export type BuilderAction =
+  | { view: "list" }
+  | { view: "new-type" }
+  | { view: "edit-type"; id: string }
+  | { view: "new-component" }
+  | { view: "edit-component"; id: string }
+  | { view: "new-field"; owner: FieldOwner }
+  | { view: "edit-field"; owner: FieldOwner; fieldId: string }
+  | {
+      view: "confirm-delete";
+      target: { kind: "type" | "component" | "field"; id: string; ownerId?: string };
+    };
