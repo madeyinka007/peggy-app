@@ -71,7 +71,7 @@
 
 **Independent Test**: quickstart.md step 4 — SEO component lifecycle entirely in the UI.
 
-- [ ] T112 [US3] Build component form in `apps/admin/src/components/ComponentForm.tsx` (name creation-only + displayName/category; calls `createComponent`/`updateComponent`; duplicate-name 400 inline; payload preserved)
+- [X] T112 [US3] Build component form in `apps/admin/src/components/ComponentForm.tsx` (name creation-only + displayName/category; calls `createComponent`/`updateComponent`; duplicate-name 400 inline; payload preserved)
 - [ ] T113 [US3] Wire component actions into `apps/admin/src/app/content-types/page.tsx` (new/edit/delete component buttons gated on `can('component.create'/'update'/'delete')`; component detail reuses `FieldForm` with `{ kind: 'component', id }` calling `createComponentField`/`updateComponentField`/`deleteComponentField`; reorder via `sortOrder` same as T110; component delete refusal (`409 "referenced"`) renders with the reference named via `ConfirmDelete` refusal slot; version receipts from component-scoped bumps)
 - [ ] T114 [P] [US3] Component tests in `apps/admin/tests/components/BuilderActions.test.tsx` (append: component create/edit/delete flows; referenced-delete refusal copy; component field CRUD calls the component-scoped client fns with correct URLs)
 
