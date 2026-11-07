@@ -77,6 +77,8 @@ export interface RegistryComponent {
   name: string;
   displayName: string | null;
   category: string | null;
+  /** Bumped +1 on every component or component-field mutation (Slice 7). */
+  activeSchemaVersion: number;
   fields?: RegistryField[];
 }
 

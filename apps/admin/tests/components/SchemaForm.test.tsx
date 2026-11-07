@@ -78,6 +78,7 @@ const components = [
     name: "seo",
     displayName: "SEO",
     category: null,
+    activeSchemaVersion: 1,
     fields: [field({ name: "metaTitle", fieldType: "text" })],
   },
 ];
