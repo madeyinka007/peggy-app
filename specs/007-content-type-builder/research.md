@@ -60,3 +60,14 @@ Grounded in the actual repo (`apps/api/src/routes/*`, `packages/auth/src/*`, `pa
 1. Confirm 403 (not 401-shape) for a non-privileged session on each of the 8 gated mutation routes — guards were added by code inspection against the `requirePermission` pattern; live proof belongs in quickstart validation.
 2. Confirm the exact refusal shape of type-delete-with-documents (expected: 500/FK message via unhandled rejection vs a coded error — the route has no try/catch on delete; quickstart must record what the UI actually receives so FR-105's "human message" mapping targets the real shape).
 3. Confirm `PUT .../fields/:fieldId` ignores the `:id` segment (code shows `updateField(req.params.fieldId, ...)` — owner mismatch is not checked); UI must therefore always address the field under its true owner, and the spec records the ownership-check gap as a future API item.
+
+## T115 — P-07 grep gate (run 2026-11-07, green)
+
+Scope: `TypeForm.tsx`, `ComponentForm.tsx`, `FieldForm.tsx`, `ConfirmDelete.tsx`, `FieldTable.tsx`, `app/content-types/page.tsx`.
+
+1. Per-type identifiers (`Post[A-Za-z]` / `Product…` / `Seo…` / `Article…` / `<TypeName>` / `*Form`-by-type): **no hits**.
+2. Field-type universe: all literals live in the shared `FIELD_TYPES` map (`FieldForm.tsx:41-58`, 16 entries). Other hits are benign: `"text"` blank-draft default, `"relation"`/`"enumeration"` dispatch arms + `"relation"` JSON-fallback label, config labels (`"component"`, `"media"`, `"allowed"`), `"component"` target/owner-kind strings — no second literal universe.
+3. Per-content-type-name switches (`=== "name"` / `case "…"`) generic dispatches only: `mode === "create"|"edit"` form labels, `target === "field"` delete copy, `fieldType` display dispatch — no branches on a concrete type/component name.
+4. P-04 bonus sweep (no `@peggy/db|auth|storage|http`, `serverless-http`, `express` imports in the six files): **no hits**.
+
+Gate passes; builder stays schema-driven.
