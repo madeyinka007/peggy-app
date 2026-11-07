@@ -16,7 +16,7 @@
 
 **Purpose**: Types and shared UI the stories build on
 
-- [ ] T101 Extend view-model types in `apps/admin/src/lib/types.ts` (`TypeDraft` with `kind` creation-only, `ComponentDraft`, `FieldDraft` with JSON-text config fields + `sortOrder`, `BuilderAction` union per data-model.md; `kind: 'collection' | 'single'` reused from `RegistryView`)
+- [X] T101 Extend view-model types in `apps/admin/src/lib/types.ts` (`TypeDraft` with `kind` creation-only, `ComponentDraft`, `FieldDraft` with JSON-text config fields + `sortOrder`, `BuilderAction` union per data-model.md; `kind: 'collection' | 'single'` reused from `RegistryView`)
 - [ ] T102 [P] Create delete-confirm in `apps/admin/src/components/ConfirmDelete.tsx` (props: target kind `type|component|field`, name, irreversibility copy for types/components, deprecation copy for fields per FR-105, irreversible-delete warning for types per R-07-03; confirm/cancel; renders server refusal message when provided)
 - [ ] T103 [P] Extract field table in `apps/admin/src/components/FieldTable.tsx` from `apps/admin/src/app/content-types/page.tsx` (move `FieldTable` + `flag`/`relationDetail`/`configDetail`/`enumDetail`/`fieldDetail` helpers verbatim; add per-row actions slot props: `onEdit`, `onDelete`, `onMoveUp`, `onMoveDown` — all optional so the read view renders action-free until wired)
 
