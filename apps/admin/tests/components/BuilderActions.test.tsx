@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { ConfirmDelete } from "@/components/ConfirmDelete";
 import { FieldTable } from "@/components/FieldTable";
 import { ApiRequestError } from "@/lib/api-client";
-import type { RegistryField, RegistryView } from "@/lib/types";
+import type { RegistryComponent, RegistryField, RegistryView } from "@/lib/types";
 
 // Controllable router/auth state for the gating-matrix tests (T108).
 // File-level vi.mock overrides the static next/navigation stub in
@@ -43,9 +43,17 @@ vi.mock("@/lib/auth", () => ({
 const listContentTypes = vi.fn();
 const listComponents = vi.fn();
 const getContentType = vi.fn();
+const getComponent = vi.fn();
 const createContentType = vi.fn();
 const updateContentType = vi.fn();
 const deleteContentType = vi.fn();
+const createComponent = vi.fn();
+const updateComponent = vi.fn();
+const deleteComponent = vi.fn();
+const createContentTypeField = vi.fn();
+const createComponentField = vi.fn();
+const updateComponentField = vi.fn();
+const deleteComponentField = vi.fn();
 
 vi.mock("@/lib/api-client", async (importOriginal) => {
   const orig = await importOriginal<typeof import("@/lib/api-client")>();
@@ -54,9 +62,17 @@ vi.mock("@/lib/api-client", async (importOriginal) => {
     listContentTypes: (...args: unknown[]) => listContentTypes(...args),
     listComponents: (...args: unknown[]) => listComponents(...args),
     getContentType: (...args: unknown[]) => getContentType(...args),
+    getComponent: (...args: unknown[]) => getComponent(...args),
     createContentType: (...args: unknown[]) => createContentType(...args),
     updateContentType: (...args: unknown[]) => updateContentType(...args),
     deleteContentType: (...args: unknown[]) => deleteContentType(...args),
+    createComponent: (...args: unknown[]) => createComponent(...args),
+    updateComponent: (...args: unknown[]) => updateComponent(...args),
+    deleteComponent: (...args: unknown[]) => deleteComponent(...args),
+    createContentTypeField: (...args: unknown[]) => createContentTypeField(...args),
+    createComponentField: (...args: unknown[]) => createComponentField(...args),
+    updateComponentField: (...args: unknown[]) => updateComponentField(...args),
+    deleteComponentField: (...args: unknown[]) => deleteComponentField(...args),
   };
 });
 
@@ -272,5 +288,112 @@ describe("FieldTable actions (T103)", () => {
     expect(screen.getAllByRole("button", { name: "Edit" })).toHaveLength(2);
     expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
     expect(screen.queryByRole("button", { name: /move/i })).toBeNull();
+  });
+});
+
+function component(overrides: Partial<RegistryComponent> = {}): RegistryComponent {
+  // Faithful to GET /components: list rows carry no `fields` key (only
+  // GET /components/:id adds it). The page fetches the detail on demand.
+  return {
+    id: "c1",
+    name: "seo",
+    displayName: "SEO",
+    category: null,
+    activeSchemaVersion: 1,
+    ...overrides,
+  };
+}
+
+describe("Component builder flows (T114/US3)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authState.permissions = ["content-type.read", "component.create", "component.update", "component.delete"];
+    authState.takeDraft.mockReturnValue(undefined);
+    navState.params = new URLSearchParams();
+    listContentTypes.mockResolvedValue({ data: [] });
+    listComponents.mockResolvedValue({ data: [component()] });
+    getComponent.mockResolvedValue(component());
+  });
+
+  it("create flow calls createComponent and lands on the component", async () => {
+    navState.params = new URLSearchParams("action=new-component");
+    createComponent.mockResolvedValue(component({ id: "c9", name: "cta" }));
+    render(<ContentTypesPage />);
+    await waitFor(() => expect(screen.getByLabelText("Name")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "cta" } });
+    fireEvent.change(screen.getByLabelText("Category"), { target: { value: "marketing" } });
+    fireEvent.click(screen.getByRole("button", { name: /create component/i }));
+    await waitFor(() => expect(createComponent).toHaveBeenCalledTimes(1));
+    expect(createComponent).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "cta", category: "marketing" }),
+    );
+    expect(navState.replace).toHaveBeenCalledWith("/content-types/?type=c9");
+  });
+
+  it("edit flow loads the component and saves displayName via updateComponent", async () => {
+    navState.params = new URLSearchParams("type=c1&action=edit-component");
+    updateComponent.mockResolvedValue(component({ displayName: "Search SEO" }));
+    render(<ContentTypesPage />);
+    await waitFor(() => expect(screen.getByLabelText("Display name")).toBeTruthy());
+    // Name is creation-only: disabled in edit mode.
+    expect((screen.getByLabelText("Name") as HTMLInputElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Search SEO" } });
+    fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
+    await waitFor(() => expect(updateComponent).toHaveBeenCalledTimes(1));
+    expect(updateComponent).toHaveBeenCalledWith("c1", expect.objectContaining({ displayName: "Search SEO" }));
+  });
+
+  it("referenced-delete refusal renders with the reference named, component stays", async () => {
+    navState.params = new URLSearchParams("type=c1&action=delete-component");
+    deleteComponent.mockRejectedValue(
+      new ApiRequestError(409, "Error: Component is referenced by fields"),
+    );
+    render(<ContentTypesPage />);
+    await waitFor(() => expect(screen.getByRole("alertdialog")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /delete component/i }));
+    await waitFor(() => expect(deleteComponent).toHaveBeenCalledWith("c1"));
+    expect(screen.getByRole("alert")).toHaveTextContent(/referenced by fields/i);
+    // Refusal replaces the confirm buttons; the cancel path becomes Close.
+    expect(screen.queryByRole("button", { name: /delete component/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /close/i })).toBeTruthy();
+  });
+
+  it("component field create calls the component-scoped client fn", async () => {
+    navState.params = new URLSearchParams("type=c1&action=new-field");
+    createComponentField.mockResolvedValue(field({ id: "f9", name: "metaTitle" }));
+    getComponent.mockResolvedValue(component({ fields: [field({ id: "f9", name: "metaTitle" })] }));
+    render(<ContentTypesPage />);
+    await waitFor(() => expect(screen.getByLabelText("Name")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "metaTitle" } });
+    fireEvent.click(screen.getByRole("button", { name: /create field/i }));
+    await waitFor(() => expect(createComponentField).toHaveBeenCalledTimes(1));
+    expect(createComponentField).toHaveBeenCalledWith("c1", expect.objectContaining({ name: "metaTitle" }));
+    expect(createContentTypeField).not.toHaveBeenCalled();
+  });
+
+  it("component field reorder + remove call the component-scoped fns", async () => {
+    const rows = [
+      field({ id: "f1", name: "metaTitle", sortOrder: 0 }),
+      field({ id: "f2", name: "metaDesc", label: null, sortOrder: 1 }),
+    ];
+    // Server list rows carry no fields; the detail fetch supplies them.
+    listComponents.mockResolvedValue({ data: [component()] });
+    getComponent.mockResolvedValue(component({ fields: rows, activeSchemaVersion: 2 }));
+    navState.params = new URLSearchParams("type=c1");
+    const { unmount } = render(<ContentTypesPage />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Move metaTitle down" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Move metaTitle down" }));
+    await waitFor(() => expect(updateComponentField).toHaveBeenCalledTimes(2));
+    expect(updateComponentField).toHaveBeenCalledWith("c1", "f1", { sortOrder: 1 });
+    expect(updateComponentField).toHaveBeenCalledWith("c1", "f2", { sortOrder: 0 });
+    unmount();
+
+    navState.params = new URLSearchParams("type=c1&action=delete-field&field=f1");
+    render(<ContentTypesPage />);
+    await waitFor(() => expect(screen.getByRole("alertdialog")).toBeTruthy());
+    deleteComponentField.mockResolvedValue(undefined);
+    fireEvent.click(screen.getByRole("button", { name: /remove field/i }));
+    await waitFor(() => expect(deleteComponentField).toHaveBeenCalledTimes(1));
+    expect(deleteComponentField).toHaveBeenCalledWith("c1", "f1");
   });
 });

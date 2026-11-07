@@ -526,6 +526,19 @@ function ContentTypesInner() {
       setDetailError(null);
       return;
     }
+    // Defer while the registry lists are still loading: with empty lists a
+    // component selection would otherwise fall through to a getContentType
+    // fetch (live: 404 sets detailError, whose branch renders ahead of the
+    // component detail; T114). Re-runs once the lists arrive.
+    if (types.length === 0 && components.length === 0) return;
+    // A selection matching a known component is not a type: leave the type
+    // detail empty so the component branch renders.
+    if (components.some((c) => c.id === selected || c.name === selected)) {
+      setDetail(null);
+      setDetailError(null);
+      setDetailLoading(false);
+      return;
+    }
     const cached = types.find((t) => t.id === selected || t.name === selected);
     if (cached && cached.fields) {
       setDetail(cached);
@@ -548,17 +561,23 @@ function ContentTypesInner() {
       live = false;
     };
     // detailNonce re-runs the fetch for the T034 retry action.
+    // components is read so the loading/component guards re-run as lists arrive.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, types, detailNonce]);
+  }, [selected, types, components, detailNonce]);
 
   // Component detail (T113): same visit-time fetch pattern as the type
   // detail. Runs only when the selection is not a content type.
   useEffect(() => {
     if (!selected || detail) {
-      setComponentDetail(null);
-      setComponentDetailError(null);
+      if (detail) {
+        setComponentDetail(null);
+        setComponentDetailError(null);
+      }
       return;
     }
+    // Defer while the registry lists are still loading (mirrors the type
+    // effect above); re-runs once the lists arrive.
+    if (types.length === 0 && components.length === 0) return;
     const cached = components.find((c) => c.id === selected || c.name === selected);
     if (cached && cached.fields) {
       setComponentDetail(cached);
@@ -587,9 +606,10 @@ function ContentTypesInner() {
     return () => {
       live = false;
     };
-    // componentDetailNonce re-runs the fetch after component mutations.
+    // componentDetailNonce re-runs the fetch after component mutations;
+    // types is read so the loading guard re-runs once lists arrive.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, detail, components, componentDetailNonce]);
+  }, [selected, detail, components, types, componentDetailNonce]);
 
   const selectedComponent = !detail && selected
     ? (componentDetail ?? components.find((c) => c.id === selected || c.name === selected) ?? null)
