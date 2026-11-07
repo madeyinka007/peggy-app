@@ -171,7 +171,7 @@ export async function deleteComponent(id: string): Promise<void> {
 
 export interface CreateFieldInput {
   name: string;
-  label?: string | undefined;
+  label?: string | null | undefined;
   fieldType: string;
   required?: boolean | undefined;
   uniqueScope?: string | null | undefined;
