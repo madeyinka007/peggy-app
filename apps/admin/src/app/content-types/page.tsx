@@ -12,26 +12,39 @@
  * mutation 403 ⇒ inline "not permitted" notice via ErrorState; logged-out
  * builder URL ⇒ RouteGuard redirect; 401 mid-mutation ⇒ stash
  * TypeDraft in memory, redirect returnTo, restore post-login.
+ * Field actions (T110/US2): add/edit/remove buttons on the type detail's
+ * FieldTable gated on can('content-type.update'); remove flows through
+ * ConfirmDelete with deprecation copy; move up/down swaps sortOrder via
+ * updateField and re-reads; every mutation re-reads the owner so the new
+ * activeSchemaVersion displays; edit-field carries versionAtOpen for the
+ * Slice 6 mid-edit warn-and-revalidate.
  */
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { ConfirmDelete } from "@/components/ConfirmDelete";
 import { ErrorState, EmptyState, LoadingState } from "@/components/ErrorState";
-import { FieldTable } from "@/components/FieldTable";
+import { FieldForm } from "@/components/FieldForm";
+import { FieldTable, type FieldRowActions } from "@/components/FieldTable";
 import { RouteGuard } from "@/components/RouteGuard";
 import { TypeForm } from "@/components/TypeForm";
-import { ApiRequestError, deleteContentType, getContentType, listComponents, listContentTypes } from "@/lib/api-client";
+import { ApiRequestError, deleteContentType, deleteContentTypeField, getContentType, listComponents, listContentTypes, updateField } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth";
-import { isUnauthorized, type RegistryComponent, type RegistryView, type TypeDraft } from "@/lib/types";
+import { isUnauthorized, type FieldDraft, type RegistryComponent, type RegistryField, type RegistryView, type TypeDraft } from "@/lib/types";
 
 function TypeDetail({
   entry,
   onEdit,
   onDelete,
+  onAddField,
+  fieldActions,
+  fieldActionError,
 }: {
   entry: { kind: string; type: RegistryView };
   onEdit: (() => void) | null;
   onDelete: (() => void) | null;
+  onAddField: (() => void) | null;
+  fieldActions: FieldRowActions | null;
+  fieldActionError: unknown;
 }) {
   const { type } = entry;
   return (
@@ -40,7 +53,7 @@ function TypeDetail({
         {type.displayName ?? type.name}{" "}
         <span style={{ fontWeight: 400, fontSize: "0.9rem", color: "#555" }}>({type.kind})</span>
       </h2>
-      {onEdit || onDelete ? (
+      {onEdit || onDelete || onAddField ? (
         <div style={{ display: "flex", gap: "0.5rem", marginBottom: "0.5rem" }}>
           {onEdit ? (
             <button type="button" onClick={onEdit} style={{ cursor: "pointer" }}>
@@ -50,6 +63,11 @@ function TypeDetail({
           {onDelete ? (
             <button type="button" onClick={onDelete} style={{ cursor: "pointer" }}>
               Delete type
+            </button>
+          ) : null}
+          {onAddField ? (
+            <button type="button" onClick={onAddField} style={{ cursor: "pointer" }}>
+              Add field
             </button>
           ) : null}
         </div>
@@ -68,7 +86,8 @@ function TypeDetail({
         <dd style={{ margin: 0 }}>v{type.activeSchemaVersion}</dd>
       </dl>
       <h3>Fields ({type.fields.length})</h3>
-      <FieldTable fields={type.fields} />
+      {fieldActionError ? <ErrorState error={fieldActionError} /> : null}
+      <FieldTable fields={type.fields} actions={fieldActions ?? undefined} />
     </section>
   );
 }
@@ -91,11 +110,21 @@ function stashKeyFor(action: string | null): string {
   return `builder:type-draft:${action ?? "none"}`;
 }
 
+function fieldStashKeyFor(action: string | null): string {
+  return `builder:field-draft:${action ?? "none"}`;
+}
+
+/** Field actions live under the type detail: `field` names the row. */
+const NEW_FIELD = "new-field";
+const EDIT_FIELD = "edit-field";
+const DELETE_FIELD = "delete-field";
+
 function ContentTypesInner() {
   const params = useSearchParams();
   const router = useRouter();
   const selected = params.get("type");
   const action = params.get("action");
+  const fieldId = params.get("field");
   const { can, stashDraft, takeDraft } = useAuth();
 
   const [types, setTypes] = useState<RegistryView[]>([]);
@@ -110,23 +139,41 @@ function ContentTypesInner() {
   const [deleteRefusal, setDeleteRefusal] = useState<string | null>(null);
   const [deleteForbidden, setDeleteForbidden] = useState(false);
   const [restoredDraft, setRestoredDraft] = useState<TypeDraft | undefined>(undefined);
+  const [restoredFieldDraft, setRestoredFieldDraft] = useState<FieldDraft | undefined>(undefined);
+  // Row-level field mutation state (T110): move/reorder errors render inline
+  // above the table; delete-field has its own confirm/refusal/forbidden flow.
+  const [fieldActionError, setFieldActionError] = useState<unknown>(null);
+  const [fieldBusy, setFieldBusy] = useState(false);
+  const [fieldRefusal, setFieldRefusal] = useState<string | null>(null);
+  const [fieldForbidden, setFieldForbidden] = useState(false);
 
   // One-shot resume of a builder draft stashed on 401 (R-07 pattern).
-  // Keyed by action so a create-draft never seeds an edit form or vice versa.
+  // Keyed by action so a create-draft never seeds an edit form or vice versa;
+  // field actions use their own namespace + draft type.
   useEffect(() => {
-    const stashed = takeDraft(stashKeyFor(action)) as TypeDraft | undefined;
-    if (stashed) setRestoredDraft(stashed);
-    else setRestoredDraft(undefined);
+    if (action === NEW_FIELD || action === EDIT_FIELD) {
+      const stashed = takeDraft(fieldStashKeyFor(action)) as FieldDraft | undefined;
+      if (stashed) setRestoredFieldDraft(stashed);
+      else setRestoredFieldDraft(undefined);
+      setRestoredDraft(undefined);
+    } else {
+      const stashed = takeDraft(stashKeyFor(action)) as TypeDraft | undefined;
+      if (stashed) setRestoredDraft(stashed);
+      else setRestoredDraft(undefined);
+      setRestoredFieldDraft(undefined);
+    }
     // takeDraft is a one-shot resume; action re-runs on navigation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [action]);
 
-  function go(next: { type?: string | null; action?: string | null }): void {
+  function go(next: { type?: string | null; action?: string | null; field?: string | null }): void {
     const q = new URLSearchParams();
     const t = next.type === undefined ? selected : next.type;
     const a = next.action === undefined ? action : next.action;
+    const f = next.field === undefined ? fieldId : next.field;
     if (t) q.set("type", t);
     if (a) q.set("action", a);
+    if (f) q.set("field", f);
     const qs = q.toString();
     router.replace(`/content-types/${qs ? `?${qs}` : ""}`);
   }
@@ -167,6 +214,90 @@ function ContentTypesInner() {
     stashDraft(stashKeyFor(action), draft);
     const returnTo = `/content-types/?${params.toString()}`;
     router.replace(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+  }
+
+  function handleFieldUnauthorized(draft: FieldDraft): void {
+    stashDraft(fieldStashKeyFor(action), draft);
+    const returnTo = `/content-types/?${params.toString()}`;
+    router.replace(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+  }
+
+  /** Re-read the owner detail + keep the list cache coherent after a field
+   * mutation, so the new activeSchemaVersion displays (no full reload). */
+  const refreshDetail = useCallback(async (id: string) => {
+    const fresh = await getContentType(id);
+    setDetail(fresh);
+    setTypes((ts) => ts.map((t) => (t.id === fresh.id ? fresh : t)));
+  }, []);
+
+  /** After a field save: re-read the owner, return to the detail view. */
+  async function afterFieldMutation(): Promise<void> {
+    if (!detail) return;
+    await refreshDetail(detail.id);
+    go({ action: null, field: null });
+  }
+
+  function fieldRedirectToLogin(): void {
+    const returnTo = `/content-types/?${params.toString()}`;
+    router.replace(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+  }
+
+  function fieldForbiddenNotice(): Error {
+    return new Error("Not permitted: content-type.update is required. The server enforces permissions.");
+  }
+
+  /** Swap two adjacent rows' sortOrder (FR-106: order changes only via
+   * explicit move actions, never free entry). */
+  async function handleMoveField(field: RegistryField, dir: -1 | 1): Promise<void> {
+    if (!detail) return;
+    setFieldActionError(null);
+    const ordered = [...detail.fields].sort((a, b) => a.sortOrder - b.sortOrder);
+    const idx = ordered.findIndex((f) => f.id === field.id);
+    const other = ordered[idx + dir];
+    if (idx < 0 || !other) return;
+    setFieldBusy(true);
+    try {
+      await updateField(detail.id, field.id, { sortOrder: other.sortOrder });
+      await updateField(detail.id, other.id, { sortOrder: field.sortOrder });
+      await refreshDetail(detail.id);
+    } catch (e) {
+      if (isUnauthorized(e)) {
+        fieldRedirectToLogin();
+        return;
+      }
+      setFieldActionError(
+        e instanceof ApiRequestError && e.status === 403 ? fieldForbiddenNotice() : e,
+      );
+    } finally {
+      setFieldBusy(false);
+    }
+  }
+
+  async function handleDeleteField(field: RegistryField): Promise<void> {
+    if (!detail) return;
+    setFieldBusy(true);
+    setFieldRefusal(null);
+    setFieldForbidden(false);
+    try {
+      await deleteContentTypeField(detail.id, field.id);
+      await refreshDetail(detail.id);
+      go({ action: null, field: null });
+    } catch (e) {
+      if (isUnauthorized(e)) {
+        fieldRedirectToLogin();
+        return;
+      }
+      if (e instanceof ApiRequestError && e.status === 403) {
+        // Attempted mutation without the permission: inline "not permitted"
+        // notice via ErrorState; state uncorrupted.
+        setFieldRefusal(null);
+        setFieldForbidden(true);
+        return;
+      }
+      setFieldRefusal(e instanceof Error ? e.message : String(e));
+    } finally {
+      setFieldBusy(false);
+    }
   }
 
   async function handleDeleteType(): Promise<void> {
@@ -344,11 +475,97 @@ function ContentTypesInner() {
                 ) : (
                   <ErrorState error={new Error("Not permitted: content-type.delete is required.")} />
                 )
+              ) : action === NEW_FIELD ? (
+                can("content-type.update") ? (
+                  <FieldForm
+                    mode="create"
+                    owner={{ kind: "content-type", id: detail.id }}
+                    initialDraft={restoredFieldDraft}
+                    onSuccess={() => void afterFieldMutation()}
+                    onCancel={() => go({ action: null, field: null })}
+                    onUnauthorized={handleFieldUnauthorized}
+                    requiredPermission="content-type.update"
+                  />
+                ) : (
+                  <ErrorState error={new Error("Not permitted: content-type.update is required.")} />
+                )
+              ) : action === EDIT_FIELD ? (
+                (() => {
+                  const target = fieldId
+                    ? (detail.fields.find((f) => f.id === fieldId || f.name === fieldId) ?? null)
+                    : null;
+                  if (!target) {
+                    return <ErrorState error={new Error(`Unknown field "${fieldId ?? ""}".`)} />;
+                  }
+                  return can("content-type.update") ? (
+                    <FieldForm
+                      mode="edit"
+                      owner={{ kind: "content-type", id: detail.id }}
+                      initial={target}
+                      initialDraft={restoredFieldDraft}
+                      onSuccess={() => void afterFieldMutation()}
+                      onCancel={() => go({ action: null, field: null })}
+                      onUnauthorized={handleFieldUnauthorized}
+                      requiredPermission="content-type.update"
+                      versionAtOpen={detail.activeSchemaVersion}
+                    />
+                  ) : (
+                    <ErrorState error={new Error("Not permitted: content-type.update is required.")} />
+                  );
+                })()
+              ) : action === DELETE_FIELD ? (
+                (() => {
+                  const target = fieldId
+                    ? (detail.fields.find((f) => f.id === fieldId || f.name === fieldId) ?? null)
+                    : null;
+                  if (!target) {
+                    return <ErrorState error={new Error(`Unknown field "${fieldId ?? ""}".`)} />;
+                  }
+                  return can("content-type.update") ? (
+                    fieldForbidden ? (
+                      <ErrorState
+                        error={fieldForbiddenNotice()}
+                        onRetry={() => {
+                          setFieldForbidden(false);
+                          go({ action: null, field: null });
+                        }}
+                      />
+                    ) : (
+                      <ConfirmDelete
+                        target="field"
+                        name={target.label ?? target.name}
+                        refusal={fieldRefusal}
+                        busy={fieldBusy}
+                        onConfirm={() => void handleDeleteField(target)}
+                        onCancel={() => {
+                          setFieldRefusal(null);
+                          go({ action: null, field: null });
+                        }}
+                      />
+                    )
+                  ) : (
+                    <ErrorState error={new Error("Not permitted: content-type.update is required.")} />
+                  );
+                })()
               ) : (
                 <TypeDetail
                   entry={{ kind: detail.kind, type: detail }}
                   onEdit={can("content-type.update") ? () => go({ action: "edit-type" }) : null}
                   onDelete={can("content-type.delete") ? () => go({ action: "delete-type" }) : null}
+                  onAddField={
+                    can("content-type.update") ? () => go({ action: NEW_FIELD, field: null }) : null
+                  }
+                  fieldActions={
+                    can("content-type.update")
+                      ? {
+                          onEdit: (f) => go({ action: EDIT_FIELD, field: f.id }),
+                          onDelete: (f) => go({ action: DELETE_FIELD, field: f.id }),
+                          onMoveUp: fieldBusy ? undefined : (f) => void handleMoveField(f, -1),
+                          onMoveDown: fieldBusy ? undefined : (f) => void handleMoveField(f, 1),
+                        }
+                      : null
+                  }
+                  fieldActionError={fieldActionError}
                 />
               )
             ) : selectedComponent ? (

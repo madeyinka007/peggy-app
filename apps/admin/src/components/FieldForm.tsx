@@ -14,13 +14,16 @@
  * `RESERVED_FIELD_NAMES`; changing `fieldType` requires an explicit confirm
  * warning that existing document payloads keep old values (no migration).
  * 403 ⇒ inline "not permitted" banner via ErrorState; 401 ⇒ draft-stash +
- * login redirect (R-07) via onUnauthorized.
+ * login redirect (R-07) via onUnauthorized. Edit mode optionally takes
+ * `versionAtOpen` for the Slice 6 mid-edit warn-and-revalidate check.
  */
 import { useState } from "react";
 import {
   ApiRequestError,
   createComponentField,
   createContentTypeField,
+  getComponent,
+  getContentType,
   updateComponentField,
   updateField,
   type CreateFieldInput,
@@ -71,6 +74,11 @@ export interface FieldFormProps {
   onUnauthorized?: ((draft: FieldDraft) => void) | undefined;
   /** Permission string named in the 403 notice (always the owner's `*.update`). */
   requiredPermission?: string | undefined;
+  /** Owner's activeSchemaVersion when the form opened — edit mode re-checks
+   * it before saving (Slice 6 mid-edit pattern): on mismatch the save aborts
+   * with a warn-and-revalidate banner and the baseline advances, so a second
+   * save after review proceeds. */
+  versionAtOpen?: number | undefined;
 }
 
 function stringify(value: unknown): string {
@@ -162,6 +170,7 @@ export function FieldForm({
   onCancel,
   onUnauthorized,
   requiredPermission,
+  versionAtOpen,
 }: FieldFormProps) {
   const [draft, setDraft] = useState<FieldDraft>(() =>
     initialDraft ?? (mode === "edit" && initial ? fromRegistry(owner, initial) : blankDraft(owner, 0)),
@@ -173,6 +182,9 @@ export function FieldForm({
   const [jsonErrors, setJsonErrors] = useState<Record<string, string>>({});
   // R-07-02: fieldType change on an existing field requires explicit confirm.
   const [typeChangeArmed, setTypeChangeArmed] = useState(false);
+  // Mid-edit version baseline (Slice 6 pattern); advances on warn so a
+  // second save after review proceeds.
+  const [baseline, setBaseline] = useState<number | undefined>(versionAtOpen);
 
   const editing = mode === "edit";
   const typeChanged = editing && initial != null && draft.fieldType !== initial.fieldType;
@@ -249,6 +261,35 @@ export function FieldForm({
           "Changing the field type keeps existing document payloads under the old shape (no migration). Confirm to proceed.",
         );
         return;
+      }
+      // Mid-edit version check (Slice 6 pattern): re-read the owner and
+      // compare activeSchemaVersion against the snapshot at open. On
+      // mismatch the save aborts with a warning and the baseline advances,
+      // so a second save after review proceeds; the payload is kept.
+      if (editing && baseline !== undefined) {
+        let freshVersion: unknown;
+        try {
+          const fresh =
+            owner.kind === "content-type"
+              ? await getContentType(owner.id)
+              : await getComponent(owner.id);
+          freshVersion = (fresh as { activeSchemaVersion?: unknown }).activeSchemaVersion;
+        } catch (err) {
+          if (isUnauthorized(err) && onUnauthorized) {
+            onUnauthorized(draft);
+            return;
+          }
+          const message = err instanceof ApiRequestError ? err.message : String(err);
+          setBanner(`Could not re-read the schema before saving: ${message}. Your input was kept — try again.`);
+          return;
+        }
+        if (typeof freshVersion === "number" && freshVersion !== baseline) {
+          setBaseline(freshVersion);
+          setBanner(
+            `The schema changed while you were editing (v${baseline} → v${freshVersion}). Your input was kept — review before saving again.`,
+          );
+          return;
+        }
       }
       const built = buildInput();
       if (built.jsonError) {
