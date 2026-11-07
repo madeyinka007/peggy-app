@@ -44,7 +44,7 @@
 
 **Independent Test**: quickstart.md step 5 — Author read-only, partial-permission scoping, 401 draft-stash.
 
-- [ ] T107 [US4] Implement builder gating matrix in `apps/admin/src/app/content-types/page.tsx` + forms (every mutation button checks `can()` for its `content-type.*`/`component.*` string; missing permission hides the action; attempted-mutation 403 ⇒ inline "not permitted" notice via `ErrorState`; logged-out builder URL ⇒ existing `RouteGuard` redirect; 401 mid-mutation ⇒ stash `TypeDraft`/`FieldDraft` in memory, redirect `returnTo`, restore post-login)
+- [X] T107 [US4] Implement builder gating matrix in `apps/admin/src/app/content-types/page.tsx` + forms (every mutation button checks `can()` for its `content-type.*`/`component.*` string; missing permission hides the action; attempted-mutation 403 ⇒ inline "not permitted" notice via `ErrorState`; logged-out builder URL ⇒ existing `RouteGuard` redirect; 401 mid-mutation ⇒ stash `TypeDraft`/`FieldDraft` in memory, redirect `returnTo`, restore post-login)
 - [ ] T108 [P] [US4] Gating tests in `apps/admin/tests/components/BuilderActions.test.tsx` (Author permission set: zero mutation buttons rendered; `update`-only set: edit present, delete absent; 403 from mocked client ⇒ inline notice; 401 ⇒ redirect-with-stash called)
 
 **Checkpoint**: US4 independently verifiable — gating matrix green per quickstart step 5 (field/component actions added in later phases inherit the pattern).
