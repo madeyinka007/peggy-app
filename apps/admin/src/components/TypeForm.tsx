@@ -9,6 +9,7 @@
  */
 import { useState } from "react";
 import { ApiRequestError, createContentType, updateContentType } from "@/lib/api-client";
+import { ErrorState } from "./ErrorState";
 import { isUnauthorized, type RegistryView, type TypeDraft } from "@/lib/types";
 
 export interface TypeFormProps {
@@ -22,6 +23,8 @@ export interface TypeFormProps {
   onCancel: () => void;
   /** Called with the in-memory draft on 401 instead of showing an error (R-07). */
   onUnauthorized?: ((draft: TypeDraft) => void) | undefined;
+  /** Permission string named in the 403 notice (e.g. "content-type.create"). */
+  requiredPermission?: string | undefined;
 }
 
 function blankDraft(): TypeDraft {
@@ -58,7 +61,7 @@ function fieldForError(message: string): "name" | "collectionSlug" | null {
   return null;
 }
 
-export function TypeForm({ mode, initial, initialDraft, busy, onSuccess, onCancel, onUnauthorized }: TypeFormProps) {
+export function TypeForm({ mode, initial, initialDraft, busy, onSuccess, onCancel, onUnauthorized, requiredPermission }: TypeFormProps) {
   const [draft, setDraft] = useState<TypeDraft>(() =>
     initialDraft ?? (mode === "edit" && initial ? fromRegistry(initial) : blankDraft()),
   );
@@ -101,6 +104,14 @@ export function TypeForm({ mode, initial, initialDraft, busy, onSuccess, onCance
         onUnauthorized(draft);
         return;
       }
+      if (err instanceof ApiRequestError && err.status === 403) {
+        setBanner(
+          requiredPermission
+            ? `Not permitted: ${requiredPermission} is required. The server enforces permissions.`
+            : "Not permitted. The server enforces permissions.",
+        );
+        return;
+      }
       const message = err instanceof ApiRequestError ? err.message : String(err);
       const field = fieldForError(message);
       if (field) setFieldError({ field, message });
@@ -119,11 +130,7 @@ export function TypeForm({ mode, initial, initialDraft, busy, onSuccess, onCance
       onSubmit={(e) => void handleSubmit(e)}
     >
       <h2 style={{ marginTop: 0 }}>{mode === "create" ? "New content type" : "Edit content type"}</h2>
-      {banner ? (
-        <p role="alert" style={{ color: "#a00" }}>
-          {banner}
-        </p>
-      ) : null}
+      {banner ? <ErrorState error={new Error(banner)} /> : null}
       <label style={inputStyle}>
         Name
         <input

@@ -7,7 +7,11 @@
  * driven by the `action` search param. All rendered from
  * `GET /api/v1/content-types[/:id]` + `GET /api/v1/components` at visit time
  * — refetch on every visit so registry edits appear with no rebuild.
- * Gated on section permission per the US4 guard; per-action gating via can().
+ * Gated on section permission per the US4 guard; per-action gating via can()
+ * (T107/US4 gating matrix): missing permission hides the action; attempted
+ * mutation 403 ⇒ inline "not permitted" notice via ErrorState; logged-out
+ * builder URL ⇒ RouteGuard redirect; 401 mid-mutation ⇒ stash
+ * TypeDraft in memory, redirect returnTo, restore post-login.
  */
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
@@ -16,7 +20,7 @@ import { ErrorState, EmptyState, LoadingState } from "@/components/ErrorState";
 import { FieldTable } from "@/components/FieldTable";
 import { RouteGuard } from "@/components/RouteGuard";
 import { TypeForm } from "@/components/TypeForm";
-import { deleteContentType, getContentType, listComponents, listContentTypes } from "@/lib/api-client";
+import { ApiRequestError, deleteContentType, getContentType, listComponents, listContentTypes } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth";
 import { isUnauthorized, type RegistryComponent, type RegistryView, type TypeDraft } from "@/lib/types";
 
@@ -104,6 +108,7 @@ function ContentTypesInner() {
   const [detailNonce, setDetailNonce] = useState(0);
   const [deleting, setDeleting] = useState(false);
   const [deleteRefusal, setDeleteRefusal] = useState<string | null>(null);
+  const [deleteForbidden, setDeleteForbidden] = useState(false);
   const [restoredDraft, setRestoredDraft] = useState<TypeDraft | undefined>(undefined);
 
   // One-shot resume of a builder draft stashed on 401 (R-07 pattern).
@@ -168,6 +173,7 @@ function ContentTypesInner() {
     if (!detail) return;
     setDeleting(true);
     setDeleteRefusal(null);
+    setDeleteForbidden(false);
     try {
       await deleteContentType(detail.id);
       setDetail(null);
@@ -177,6 +183,13 @@ function ContentTypesInner() {
       if (isUnauthorized(e)) {
         const returnTo = `/content-types/?${params.toString()}`;
         router.replace(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+        return;
+      }
+      if (e instanceof ApiRequestError && e.status === 403) {
+        // Attempted mutation without the permission: inline "not permitted"
+        // notice via ErrorState; the type stays listed, no state corrupted.
+        setDeleteRefusal(null);
+        setDeleteForbidden(true);
         return;
       }
       // Refusals (e.g. documents present via FK restrict) keep the type listed.
@@ -279,6 +292,7 @@ function ContentTypesInner() {
                   onSuccess={(saved) => void afterMutation(saved)}
                   onCancel={() => go({ action: null })}
                   onUnauthorized={handleUnauthorized}
+                  requiredPermission="content-type.create"
                 />
               ) : (
                 <ErrorState error={new Error("Not permitted: content-type.create is required.")} />
@@ -299,12 +313,22 @@ function ContentTypesInner() {
                     onSuccess={(saved) => void afterMutation(saved)}
                     onCancel={() => go({ action: null })}
                     onUnauthorized={handleUnauthorized}
+                    requiredPermission="content-type.update"
                   />
                 ) : (
                   <ErrorState error={new Error("Not permitted: content-type.update is required.")} />
                 )
               ) : action === "delete-type" ? (
                 can("content-type.delete") ? (
+                  deleteForbidden ? (
+                    <ErrorState
+                      error={new Error("Not permitted: content-type.delete is required. The server enforces permissions.")}
+                      onRetry={() => {
+                        setDeleteForbidden(false);
+                        go({ action: null });
+                      }}
+                    />
+                  ) : (
                   <ConfirmDelete
                     target="type"
                     name={detail.displayName ?? detail.name}
@@ -316,6 +340,7 @@ function ContentTypesInner() {
                       go({ action: null });
                     }}
                   />
+                  )
                 ) : (
                   <ErrorState error={new Error("Not permitted: content-type.delete is required.")} />
                 )
