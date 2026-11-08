@@ -80,7 +80,7 @@ export async function updateContentType(id: string, data: {
   return ct ?? null;
 }
 
-export async function deleteContentType(id: string, _force = false) {
+export async function deleteContentType(id: string) {
   const db = getDb();
   // Soft-block: check if documents exist (Slice 3 will add document count check)
   // For now, allow delete

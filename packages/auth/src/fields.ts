@@ -15,6 +15,24 @@ export function isValidFieldType(ft: string): boolean {
   return VALID_FIELD_TYPES.has(ft);
 }
 
+/** T802: fail-fast guard for id params — malformed ids must 400, never reach drizzle's uuid parse. */
+export function isUuidLike(id: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+}
+
+/** T803: owner scope for field mutations — exactly one of the two. */
+export interface FieldOwner {
+  contentTypeId?: string | undefined;
+  componentId?: string | undefined;
+}
+
+function ownerMatches(f: { contentTypeId: string | null; componentId: string | null }, owner?: FieldOwner): boolean {
+  if (!owner) return true;
+  if (owner.contentTypeId !== undefined) return f.contentTypeId === owner.contentTypeId;
+  if (owner.componentId !== undefined) return f.componentId === owner.componentId;
+  return true;
+}
+
 export async function createField(data: {
   contentTypeId?: string;
   componentId?: string;
@@ -142,7 +160,7 @@ export async function getField(id: string) {
   return f ?? null;
 }
 
-export async function updateField(id: string, data: Record<string, unknown>) {
+export async function updateField(id: string, data: Record<string, unknown>, owner?: FieldOwner) {
   // T801/US1 parity with createField: validate only keys present in the patch
   // so label/sortOrder-only updates never trip the name/type checks.
   if (typeof data.name === "string" && isReservedFieldName(data.name)) {
@@ -156,6 +174,9 @@ export async function updateField(id: string, data: Record<string, unknown>) {
     const client = createDbClient(config.DATABASE_URL);
     return client.db as ReturnType<typeof drizzle>;
   })();
+  // T803: fetch-then-update so the owner check reads the same row we mutate.
+  const [existing] = await db.select().from(contentFields).where(eq(contentFields.id, id));
+  if (!existing || !ownerMatches(existing, owner)) return null;
   const [f] = await db.update(contentFields).set({
     ...data,
     updatedAt: new Date(),
@@ -167,14 +188,14 @@ export async function updateField(id: string, data: Record<string, unknown>) {
   return f ?? null;
 }
 
-export async function deleteField(id: string) {
+export async function deleteField(id: string, owner?: FieldOwner) {
   const db = ((): ReturnType<typeof drizzle> => {
     const config = parseConfig();
     const client = createDbClient(config.DATABASE_URL);
     return client.db as ReturnType<typeof drizzle>;
   })();
   const [f] = await db.select().from(contentFields).where(eq(contentFields.id, id));
-  if (!f) return null;
+  if (!f || !ownerMatches(f, owner)) return null;
   // Deprecate rather than drop
   await db.update(contentFields).set({ updatedAt: new Date() }).where(eq(contentFields.id, id));
   await bumpSchemaVersion(f.contentTypeId ?? undefined, f.componentId ?? undefined);
