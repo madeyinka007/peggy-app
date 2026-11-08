@@ -18,21 +18,21 @@
 
 **Purpose**: Malformed ids fail fast; mutations stay in their owner's scope
 
-- [ ] T802 [US2] UUID param guard on registry mutation routes in `apps/api/src/routes/content-types.ts` + `components.ts` (non-UUID `:id`/`:fieldId` → 400 `{"error": ...}` before service call; well-formed unknown → existing 404) + tests
-- [ ] T803 [US3] Owner scoping for field mutations (`updateField`/`deleteField` accept owner, 404 on mismatch; wire `:id` through from both route files) + integration tests (cross-owner PUT → 404 unchanged; legit owner → 200/204 + bump)
+- [X] T802 [US2] UUID param guard on registry mutation routes in `apps/api/src/routes/content-types.ts` + `components.ts` (non-UUID `:id`/`:fieldId` → 400 `{"error": ...}` before service call; well-formed unknown → existing 404) + tests
+- [X] T803 [US3] Owner scoping for field mutations (`updateField`/`deleteField` accept owner, 404 on mismatch; wire `:id` through from both route files) + integration tests (cross-owner PUT → 404 unchanged; legit owner → 200/204 + bump)
 
 ## Phase 3: Force removal (US4)
 
 **Purpose**: Remove the dishonest param
 
-- [ ] T804 [US4] Drop `_force` from `deleteContentType` + `?force` passthrough in the route; test: with/without `?force` → identical 409/204 behavior; grep gate for remaining `force` symbols
+- [X] T804 [US4] Drop `_force` from `deleteContentType` + `?force` passthrough in the route; test: with/without `?force` → identical 409/204 behavior; grep gate for remaining `force` symbols
 
 ## Phase 4: Polish
 
 **Purpose**: Ship-readiness
 
-- [ ] T805 Run full quickstart.md validation against a live API, record SC-801…SC-804 in research.md `## Verify-Live Results`
-- [ ] T806 [P] Run full gates (`tsc`, package tests, repo typecheck)
+- [X] T805 Run full quickstart.md validation against a live API, record SC-801…SC-804 in research.md `## Verify-Live Results`
+- [X] T806 [P] Run full gates (`tsc`, package tests, repo typecheck)
 
 ---
 
