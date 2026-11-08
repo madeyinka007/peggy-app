@@ -86,3 +86,36 @@ Export: 11/11 static pages, all routes 200 when served (`python3 -m http.server`
 - `vitest run`: 8 files, 89/89 tests pass.
 - eslint: **not runnable — pre-existing env issue, unchanged by this slice.** `eslint.config.mjs` imports `typescript-eslint`, which is not installed in this checkout (`Cannot find package 'typescript-eslint'`); `next lint` fails the same way. Documented in the plan as deferred ("once the env issue is resolved").
 - P-04 manual substitute: grep over `apps/admin/src/` for server-only imports (`@peggy/db|auth|storage|http`, `serverless-http`, `express`) — **no hits**; no `@peggy/*` imports exist in `apps/admin/src/` at all.
+
+## Verify-Live Results (2026-11-08, API on :3000 + admin dev on :3001, DB `peggy_slice6`)
+
+### Step 1 — boot + live route verification (R-07-07 answers)
+
+1. **Author (zero permissions) on gated mutation routes → all 403 `{"error":"Forbidden"}`**: POST/PUT/DELETE type, POST/PUT/DELETE type-field, POST component. After granting an update-only role (read+update on `content-type`): field PUT → 200, POST type → 403, DELETE type → 403. All 8 routes (incl. component PUT/DELETE/field-PUT/field-DELETE) confirmed 403 without the permission. R-07-07 item 1 closed.
+2. **Type-delete-with-documents shape**: `DELETE /content-types/:id` with a live document returns **409** `{"error":"Error: Failed query: delete from \"content_types\" ... $1\nparams: <id>"}` — a raw Drizzle FK error, not the assumed 500. **Deeper finding**: document DELETE is soft (`deleted_at` set, row + immutable `document_versions` retained), so the FK row persists and the type delete **still 409s even after deleting all documents**. Types with document history are permanently undeletable — matches R-07-03's "FK is the real guard" but stronger than spec'd ("refusal" implies a transient state; it is permanent). UI impact: none required — `deleteRefusal` renders the raw message in the ConfirmDelete refusal slot and the type stays listed, which is the specified behavior. FR-105 mapper needs no change (generic refusal path), but the 409-vs-500 assumption in research should be updated wherever it appears.
+3. **Component field routes**: POST field → 201, version v1→v2; PUT field → 200, v2→v3; DELETE field → 204 but **row retained (deprecation, per spec)** with version bump (v3→v4 observed on the owner). Component delete while a type field references it via `componentConfig.componentId` → **409 `{"error":"Error: Component is referenced by fields"}`** — names the cause, not the specific field; UI renders it in the refusal slot (T113/T114 covered). After removing the referencing field (204, row deprecated but `componentConfig` still matches) the delete **still 409s** — same permanence semantics as documents: deprecation retains the reference. Component became deletable only after hard-removing the deprecated rows.
+4. **Robustness gap (NOT this slice — record for Slice 8)**: `PUT /content-types/ct-x/fields/f-x` with a non-UUID `fieldId` throws an unhandled `invalid input syntax for type uuid` inside `updateField`, crashing the API process (EADDRINUSE on restart masked it; process died, port went dark). Same class as R-07-02 item (c): no `:id`/`:fieldId` validation. Recommend a follow-up API item: validate UUID params → 400, never 500/crash. UI is unaffected (it only addresses ids returned by the server).
+
+### Step 2 — type lifecycle (SC-101 first half): PASS
+
+Create `product` → v1; duplicate name → 400 raw Drizzle unique error (UI maps to inline name error per T104 — verified in unit tests); bad slug `Bad_Slug!` → 400; edit displayName + i18n → 200, **version stays v1**; delete → 204, subsequent GET → 404.
+
+### Step 3 — field lifecycle (SC-101 second half): PASS
+
+`title` + `subtitle` (localized) + `status` (enumeration with `{"options":["draft","review"]}`) → versions v1→v4; reserved `id` → **422 `Reserved field name: id`**; bad type → **422 `Invalid field type: nonsense`** (matches T109's client mapping); label edit, sortOrder swap via two PUTs, remove → 204 with row retained + version bump (v7→v8). Deprecation-not-drop confirmed live.
+
+### Step 4 — components (SC-102): PASS
+
+`SEO` v1 → add `metaTitle` → v2; reference from a type field → delete refused 409 with cause named; unreferenced delete → 204. Reference permanence caveat as in step 1.3.
+
+### Step 5 — RBAC (SC-103): PASS (API level + unit-tested UI)
+
+Zero-permission Author: all 8 mutation routes 403, read views intact. Update-only: 200 on field PUT, 403 on create/delete. Progressive-disclosure gating + 403-inline + 401-stash flows are T107/T108 unit-tested; live permission resolution goes through `myPermissions` (roles→permissions union; empty when no GET user-roles rows). **Env note**: this dev DB had zero `permissions` rows (fail-closed 403s) until seeded for this run; seeds removed afterwards.
+
+### Step 6 — static export (SC-104): PASS (T116)
+
+`next build` → 11/11 pages, `out/` served statically, all routes + builder deep links 200, Suspense loading fallbacks in HTML, error/empty states runtime-covered by tests.
+
+### Residue
+
+One scratch type `t117scratch` (+ soft-deleted doc + immutable versions) remains — undeletable by design (see finding 2). All test users, roles, permissions, and other scratch types/components removed.

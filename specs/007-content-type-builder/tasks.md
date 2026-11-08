@@ -85,7 +85,7 @@
 
 - [X] T115 [P] Run P-07 grep gate for builder files (`apps/admin/src/components/TypeForm.tsx`, `ComponentForm.tsx`, `FieldForm.tsx`, `ConfirmDelete.tsx`, `FieldTable.tsx`, `app/content-types/page.tsx` — no `Post*`- / `<TypeName>*`-style identifiers; field-type universe addressed only through the shared 16-type map)
 - [X] T116 [P] Verify static export in `apps/admin` (`pnpm build` → `out/`; serve statically; builder deep links `/content-types/?type=…&action=…` resolve; every builder view shows loading/error/empty states with no server)
-- [ ] T117 Run full quickstart.md validation (steps 1–6) against a live API and record pass/fail per SC-101…SC-104 plus the step-1 live answers (esp. the type-delete-with-documents refusal shape → adapt the FR-105 mapper if the real shape differs from the assumed message) in research.md `## Verify-Live Results`
+- [X] T117 Run full quickstart.md validation (steps 1–6) against a live API and record pass/fail per SC-101…SC-104 plus the step-1 live answers (esp. the type-delete-with-documents refusal shape → adapt the FR-105 mapper if the real shape differs from the assumed message) in research.md `## Verify-Live Results`
 - [X] T118 [P] Run full gates for builder files (`tsc --noEmit`, `vitest run`, eslint P-04 ban on new files once the env issue is resolved)
 
 ---
