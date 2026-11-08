@@ -79,3 +79,10 @@ Build: `NEXT_PUBLIC_API_URL=http://localhost:3000 next build` (env var is baked 
 Pre-existing blocker fixed: `/settings`, `/users`, `/roles` stub pages used `RouteGuard` (which calls `useSearchParams()`) with no Suspense boundary, so prerender failed with `useSearchParams() should be wrapped in a suspense boundary`. Same established `Suspense fallback={<LoadingState />}` pattern as content-types/media/content pages; stub content untouched. Builder files needed no changes.
 
 Export: 11/11 static pages, all routes 200 when served (`python3 -m http.server` over `out/`): `/`, `/content-types/`, `/login/`, `/media/`, `/content/`, `/settings/`, `/users/`, `/roles/`. Builder deep links (`/content-types/?type=x&action=new-type`) resolve 200 — query params are runtime-only under `output: 'export'`, served from the same `content-types/index.html`. No-server states: shell renders sidebar + `Suspense` loading fallback; error/empty states are runtime (fetch failure → `ErrorState`, empty registry → `EmptyState`), covered by unit tests since static HTML can't exercise fetch.
+
+## T118 — Full gates (run 2026-11-08)
+
+- `tsc --noEmit`: clean (exit 0).
+- `vitest run`: 8 files, 89/89 tests pass.
+- eslint: **not runnable — pre-existing env issue, unchanged by this slice.** `eslint.config.mjs` imports `typescript-eslint`, which is not installed in this checkout (`Cannot find package 'typescript-eslint'`); `next lint` fails the same way. Documented in the plan as deferred ("once the env issue is resolved").
+- P-04 manual substitute: grep over `apps/admin/src/` for server-only imports (`@peggy/db|auth|storage|http`, `serverless-http`, `express`) — **no hits**; no `@peggy/*` imports exist in `apps/admin/src/` at all.
