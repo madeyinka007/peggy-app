@@ -12,7 +12,7 @@
 
 **Purpose**: updateField parity with createField
 
-- [ ] T801 [US1] `updateField` reserved-name/type checks in `packages/auth/src/fields.ts` (validate only keys present in the patch; reuse exact `createField` 422 strings) + integration tests (reserved rename → 422, invalid type → 422, label-only patch → 200)
+- [X] T801 [US1] `updateField` reserved-name/type checks in `packages/auth/src/fields.ts` (validate only keys present in the patch; reuse exact `createField` 422 strings) + integration tests (reserved rename → 422, invalid type → 422, label-only patch → 200)
 
 ## Phase 2: Route guards (US2 + US3)
 
