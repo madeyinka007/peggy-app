@@ -110,6 +110,28 @@ describe("Field CRUD (T058)", () => {
     await expect(updateField("00000000-0000-0000-0000-000000000000", { label: "x" })).resolves.toBeNull();
   });
 
+  it("updateField rejects reserved rename (T801/US1 parity with create)", async () => {
+    const ct = await createContentType({ name: "post", kind: "collection", collectionSlug: "posts" });
+    const field = await createField({ contentTypeId: ct.id, name: "title", fieldType: "text" });
+    await expect(updateField(field!.id, { name: "id" })).rejects.toThrow("Reserved field name: id");
+    // Unchanged: the failed patch applied nothing.
+    expect((await getField(field!.id))!.name).toBe("title");
+  });
+
+  it("updateField rejects invalid fieldType (T801/US1 parity with create)", async () => {
+    const ct = await createContentType({ name: "post", kind: "collection", collectionSlug: "posts" });
+    const field = await createField({ contentTypeId: ct.id, name: "title", fieldType: "text" });
+    await expect(updateField(field!.id, { fieldType: "nonsense" })).rejects.toThrow("Invalid field type: nonsense");
+    expect((await getField(field!.id))!.fieldType).toBe("text");
+  });
+
+  it("updateField label-only patch skips name/type checks (T801)", async () => {
+    const ct = await createContentType({ name: "post", kind: "collection", collectionSlug: "posts" });
+    const field = await createField({ contentTypeId: ct.id, name: "title", fieldType: "text" });
+    const updated = await updateField(field!.id, { label: "Title" });
+    expect(updated!.label).toBe("Title");
+  });
+
   it("deletes (deprecates) a field and bumps schema version", async () => {
     const ct = await createContentType({ name: "post", kind: "collection", collectionSlug: "posts" });
     const field = await createField({ contentTypeId: ct.id, name: "title", fieldType: "text", sortOrder: 1 });

@@ -143,6 +143,14 @@ export async function getField(id: string) {
 }
 
 export async function updateField(id: string, data: Record<string, unknown>) {
+  // T801/US1 parity with createField: validate only keys present in the patch
+  // so label/sortOrder-only updates never trip the name/type checks.
+  if (typeof data.name === "string" && isReservedFieldName(data.name)) {
+    throw new Error(`Reserved field name: ${data.name}`);
+  }
+  if (typeof data.fieldType === "string" && !isValidFieldType(data.fieldType)) {
+    throw new Error(`Invalid field type: ${data.fieldType}`);
+  }
   const db = ((): ReturnType<typeof drizzle> => {
     const config = parseConfig();
     const client = createDbClient(config.DATABASE_URL);
