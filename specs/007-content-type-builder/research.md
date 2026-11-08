@@ -71,3 +71,11 @@ Scope: `TypeForm.tsx`, `ComponentForm.tsx`, `FieldForm.tsx`, `ConfirmDelete.tsx`
 4. P-04 bonus sweep (no `@peggy/db|auth|storage|http`, `serverless-http`, `express` imports in the six files): **no hits**.
 
 Gate passes; builder stays schema-driven.
+
+## T116 — Static export verification (run 2026-11-07, green after one pre-existing fix)
+
+Build: `NEXT_PUBLIC_API_URL=http://localhost:3000 next build` (env var is baked in at build time by `lib/auth.tsx:apiBase()` + `lib/api-client.ts`; the no-env first attempt failed prerender with `NEXT_PUBLIC_API_URL is not set` — expected per the Slice 6 quickstart convention, not a defect).
+
+Pre-existing blocker fixed: `/settings`, `/users`, `/roles` stub pages used `RouteGuard` (which calls `useSearchParams()`) with no Suspense boundary, so prerender failed with `useSearchParams() should be wrapped in a suspense boundary`. Same established `Suspense fallback={<LoadingState />}` pattern as content-types/media/content pages; stub content untouched. Builder files needed no changes.
+
+Export: 11/11 static pages, all routes 200 when served (`python3 -m http.server` over `out/`): `/`, `/content-types/`, `/login/`, `/media/`, `/content/`, `/settings/`, `/users/`, `/roles/`. Builder deep links (`/content-types/?type=x&action=new-type`) resolve 200 — query params are runtime-only under `output: 'export'`, served from the same `content-types/index.html`. No-server states: shell renders sidebar + `Suspense` loading fallback; error/empty states are runtime (fetch failure → `ErrorState`, empty registry → `EmptyState`), covered by unit tests since static HTML can't exercise fetch.
