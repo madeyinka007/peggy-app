@@ -36,7 +36,7 @@ const spec = {
     "/api/v1/locales": { get: { summary: "List locales" }, post: { summary: "Create locale" } },
     "/api/v1/media": {
       get: {
-        summary: "List media (open read)",
+        summary: "List media (auth-only — any authenticated user; see T042)",
         parameters: [
           { name: "folderId", in: "query", required: false, schema: { type: "string" } },
           { name: "mime", in: "query", required: false, schema: { type: "string" } },
@@ -66,7 +66,7 @@ const spec = {
     },
     "/api/v1/media/{id}": {
       get: {
-        summary: "Get media (open read)",
+        summary: "Get media (auth-only — any authenticated user; see T042)",
         responses: {
           "200": { description: "Asset row + transformUrls { thumb, card, hero, original }" },
           "404": { description: "Missing or soft-deleted" },
@@ -102,7 +102,7 @@ const spec = {
     },
     "/api/v1/media-folders": {
       get: {
-        summary: "List folders (open read)",
+        summary: "List folders (auth-only — any authenticated user; see T042)",
         parameters: [{ name: "parentId", in: "query", required: false, schema: { type: "string" } }],
         responses: { "200": { description: "Folder list" } },
       },

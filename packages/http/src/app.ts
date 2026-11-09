@@ -13,6 +13,17 @@ export interface CreateAppOptions {
   rateLimitStore?: DbClient;
 }
 
+/** Shared 413 body pointing direct-upload callers at the signed flow (FR-003). */
+function payloadTooLargeBody() {
+  return {
+    error: {
+      code: "PAYLOAD_TOO_LARGE",
+      message: "Use signed upload flow",
+      signedFlow: "POST /api/v1/media/sign",
+    },
+  };
+}
+
 export function createApp(opts: CreateAppOptions = {}): Express {
   const app = express();
   const log = createLogger();
@@ -80,20 +91,18 @@ export function createApp(opts: CreateAppOptions = {}): Express {
   // (express.json limit is 1mb, which would reject large uploads with a generic
   // error before the media route's signedFlow guidance ever fires). Header-only,
   // no bytes buffered. Per FR-003 / SC-001.
+  // T059: threshold matches the 1mb body-parser limit so 1–10mb direct POSTs
+  // get the signedFlow pointer here. Chunked bodies without content-length
+  // fall through to express.json — its entity.too.large error is mapped to the
+  // same pointer in the error handler below.
   app.use((req, res, next) => {
     if (
       req.method === "POST" &&
       (req.path === "/api/v1/media" || req.path === "/api/v1/media/")
     ) {
       const len = Number(req.headers["content-length"] ?? 0);
-      if (len > 10 * 1024 * 1024) {
-        res.status(413).json({
-          error: {
-            code: "PAYLOAD_TOO_LARGE",
-            message: "Use signed upload flow",
-            signedFlow: "POST /api/v1/media/sign",
-          },
-        });
+      if (len > 1024 * 1024) {
+        res.status(413).json(payloadTooLargeBody());
         return;
       }
     }
@@ -122,6 +131,13 @@ export function createApp(opts: CreateAppOptions = {}): Express {
   // Error handler
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     log.error("unhandled error", { error: err instanceof Error ? err.message : String(err) });
+    // T059: express.json() rejects bodies over its 1mb limit with
+    // entity.too.large — map it to the same signedFlow pointer as the
+    // pre-parser 413 guard (chunked bodies without content-length land here).
+    if ((err as { type?: string })?.type === "entity.too.large") {
+      res.status(413).json(payloadTooLargeBody());
+      return;
+    }
     const statusCode = (err as { statusCode?: number })?.statusCode ?? 500;
     res.status(statusCode).json({ error: "Internal server error" });
   });
