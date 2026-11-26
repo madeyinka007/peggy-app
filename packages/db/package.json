@@ -9,7 +9,8 @@
     "build": "tsc -b",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
-    "test": "echo \"no tests yet\""
+    "test": "echo \"no tests yet\"",
+    "migrate": "drizzle-kit migrate"
   },
   "dependencies": {
     "@peggy/shared": "workspace:*",

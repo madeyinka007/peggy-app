@@ -8,7 +8,9 @@ Developer-focused headless CMS and scaffolding platform. See `docs/` for the ful
 cp .env.example .env.development
 docker compose -f docker-compose.dev.yml up -d
 pnpm install
-pnpm nx run api:dev
+pnpm --filter @peggy/db migrate # one-time: apply drizzle migrations
+pnpm --filter @peggy/api dev # API on :3000
+pnpm --filter @peggy/admin dev -- -p 3001 # admin on :3001
 ```
 
 ## Layout

@@ -1,4 +1,21 @@
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
+
+/**
+ * Dev-only convenience: load `.env.development` from the repo root before
+ * parsing, so `pnpm --filter @peggy/api dev` works without manual sourcing.
+ * Production/Lambda must inject real env vars — never rely on this file.
+ * Skipped when DATABASE_URL is already set (explicit env wins).
+ */
+const here = dirname(fileURLToPath(import.meta.url));
+// src/env.ts -> config -> packages -> repo root
+const repoRoot = join(here, "..", "..", "..");
+const devEnvPath = join(repoRoot, ".env.development");
+if (!process.env.DATABASE_URL && existsSync(devEnvPath)) {
+  process.loadEnvFile(devEnvPath);
+}
 
 export const envSchema = z.object({
   DATABASE_URL: z.string().url(),
