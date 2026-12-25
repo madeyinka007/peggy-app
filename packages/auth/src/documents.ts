@@ -218,7 +218,21 @@ export async function getDocument(id: string, locale?: string, includeDeleted = 
     const [pv] = await db.select().from(documentVersions).where(eq(documentVersions.id, dl.publishedVersionId));
     publishedVersion = pv ?? null;
   }
-  return { ...doc, locale: loc, draftVersion: dv ?? null, publishedVersion, publishedVersionId: dl.publishedVersionId };
+  // Flatten the draft payload to the top level (DocRow contract: `data`,
+  // `slug`, `schemaVersion`, version pointers). Without this the admin reads
+  // `row.data` as undefined and treats an existing locale as missing.
+  return {
+    ...doc,
+    locale: loc,
+    data: dv?.data ?? null,
+    slug: dv?.slug ?? null,
+    schemaVersion: dv?.schemaVersion ?? null,
+    version: dv?.version ?? null,
+    draftVersionId: dl.draftVersionId,
+    publishedVersionId: dl.publishedVersionId,
+    draftVersion: dv ?? null,
+    publishedVersion,
+  };
 }
 
 export async function listDocuments(contentTypeId: string, locale?: string) {
@@ -233,7 +247,21 @@ export async function listDocuments(contentTypeId: string, locale?: string) {
       and(eq(documentLocales.documentId, doc.id), eq(documentLocales.locale, loc))
     );
     if (dl) {
-      result.push({ ...doc, locale: loc, draftVersionId: dl.draftVersionId, publishedVersionId: dl.publishedVersionId });
+      // Include the draft payload so list cells (SchemaTable reads
+      // `row.data[field]`) render values instead of "—".
+      let dv: typeof documentVersions.$inferSelect | undefined;
+      if (dl.draftVersionId) {
+        [dv] = await db.select().from(documentVersions).where(eq(documentVersions.id, dl.draftVersionId));
+      }
+      result.push({
+        ...doc,
+        locale: loc,
+        data: dv?.data ?? null,
+        slug: dv?.slug ?? null,
+        schemaVersion: dv?.schemaVersion ?? null,
+        draftVersionId: dl.draftVersionId,
+        publishedVersionId: dl.publishedVersionId,
+      });
     }
   }
   return result;
