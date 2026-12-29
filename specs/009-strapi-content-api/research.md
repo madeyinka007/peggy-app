@@ -173,3 +173,21 @@ Every 401 uses one fixed body (`message: "Missing or invalid API token"`), so ca
 - `pnpm --filter @peggy/auth test` (no DB): 2 files, 10 tests pass. Unit tests are now named `*.unit.test.ts` (`documents.convergence.test.ts` was renamed); `test` runs `vitest run .unit.test`.
 - **Pre-existing, not fixed in this slice**: the admin app's `test` target depends on `build` (nx `targetDefaults`), and `next build` fails without `NEXT_PUBLIC_API_URL` (`Error: NEXT_PUBLIC_API_URL is not set` while prerendering `/content-types`). Root `pnpm test` therefore fails locally unless that variable is exported. Admin unit tests themselves pass (90/90). ESLint also can't load `typescript-eslint` (known since T028).
 - **Build fix made during Setup**: adding `@types/qs` to `apps/api` triggered TS2742 (non-portable inferred types) on all 8 exported Express routers. They now carry an explicit `: Router` annotation.
+
+## Verify-live results (T955, 2026-12-29)
+
+Run against the dev API (`pnpm --filter @peggy/api dev`, DB `peggy_slice6`) after `pnpm --filter @peggy/auth seed:content-api`.
+
+**§2 smoke: all pass.** 25 flat items with `pageCount`, no drafts. `$gt=9` returns only 10 and 50 (numeric). `$or` gives the union (15). The depth-6 `$and/$or` key is honored (20). `100%25` matches only "100% growth". `$between` is inclusive (13 rows, Jan–Jun). Comma and array sort give identical order. Page 2/10 returns `{2,10,3,25}`. Offset 20/10 returns 5 items with `{20,10,25}`. `fields[0]=title` returns `{id, documentId, title}`. `populate=*` adds `meta.notices`. Detail returns an object; a draft-only id gives 404. The `qa-home` single type returns an object.
+
+**§3 audit regressions: all pass.** All 11 requests return 400 `ValidationError` with a specific message. None of the bodies matches `select|params:|at .*\.ts`.
+
+**§4 access: all pass.** No header, `Token …` and `Bearer nope` return byte-identical 401 bodies. A session cookie alone gets 401. A revoked token gets 200 before revocation and the identical 401 after. A token with empty scopes gets 403 `ForbiddenError`. `last_used_at` is updated. A valid token on a draft id gets 404. Request #101 in a fresh window returns 429 `RateLimitError` with `Retry-After: 58`, and it does so without a token too, because the limit runs before auth.
+
+**§5 performance: pass.** `bench:content-api` on `peggy_test` covers 1,000 published docs, 5 query shapes and 50 timed runs after 5 warm-ups, measured in-process without HTTP: **p50 9.1 ms, p95 15.5 ms, max 16.3 ms**, against the SC-908 target of < 300 ms. No index is needed at this scale.
+
+### Follow-ups found during implementation (not fixed in this slice)
+
+- **Pool per call.** `getDb()` in `documents.ts`, `content-types.ts`, `components.ts` and `fields.ts` creates a new `pg` pool on every call and never closes it. Seeding 1,000 documents through `createDocument` + `publishDocument` exhausts `max_connections` (100). The bench seeds with set-based SQL for that reason. Fix: inject one client at boot, as `initContentApi` does.
+- **`deleteField`** only updates the field's timestamp; it doesn't deprecate or remove the field (found during the slice 9 baseline).
+- **Relation values.** Document validation rejects plain values for `relation` fields, so content-API tests leave relation fields unset until slice 10 defines relation storage.

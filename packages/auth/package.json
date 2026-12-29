@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
     "test": "vitest run .unit.test --passWithNoTests",
-    "test:integration": "vitest run"
+    "test:integration": "vitest run",
+    "seed:content-api": "tsx --env-file=../../.env.development scripts/seed-content-api.ts",
+    "bench:content-api": "tsx --env-file=../../.env.development scripts/bench-content-api.ts"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.12",
