@@ -54,7 +54,7 @@ afterAll(async () => {
 interface Example {
   doc: string;            // Strapi docs section the example comes from
   query: () => string;
-  expect: Key[];          // expected order (order-sensitive)
+  expect: Key[];          // expected rows; order checked only when the query sorts
   meta?: Record<string, unknown>;
   keys?: string[];
 }
@@ -91,7 +91,11 @@ describe("Strapi v5 documentation examples (SC-902)", () => {
     const res = await request(app).get(`/api/v1/public/books?${ex.query()}`).set("Authorization", bearer(t));
     expect(res.status).toBe(200);
     const byId = Object.fromEntries(Object.entries(ids).map(([k, v]) => [v, k]));
-    expect(res.body.data.map((i: { documentId: string }) => byId[i.documentId])).toEqual(ex.expect);
+    const got = res.body.data.map((i: { documentId: string }) => byId[i.documentId]);
+    // Only examples with an explicit sort assert order: documents created in
+    // the same instant tie on createdAt and break the tie by random UUID.
+    if (/(^|&)sort/.test(ex.query())) expect(got).toEqual(ex.expect);
+    else expect([...got].sort()).toEqual([...ex.expect].sort());
     if (ex.meta) expect(res.body.meta).toMatchObject(ex.meta);
     if (ex.keys) expect(Object.keys(res.body.data[0])).toEqual(ex.keys);
   });
