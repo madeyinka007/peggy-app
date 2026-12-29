@@ -26,3 +26,5 @@ out/
 # ide
 .vscode/
 .idea/
+
+coverage/

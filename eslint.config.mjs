@@ -1,7 +1,7 @@
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', '.nx', 'apps/admin/out'] },
+  { ignores: ['dist', 'node_modules', '.nx', 'apps/admin/out', '**/coverage'] },
   ...tseslint.configs.recommended,
   {
     rules: {

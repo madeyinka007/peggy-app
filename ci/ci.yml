@@ -61,7 +61,18 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: echo "integration tests pending"
+      - name: Create and migrate peggy_test
+        env: { PGPASSWORD: peggy }
+        run: |
+          psql -h localhost -U peggy -d peggy -c 'CREATE DATABASE peggy_test'
+          DATABASE_URL=postgres://peggy:peggy@localhost:5432/peggy_test pnpm --filter @peggy/db migrate
+      # Draft-leak fixture is a hard gate (Constitution VI) — it runs here.
+      - name: Integration tests (auth + api)
+        env:
+          DATABASE_URL: postgres://peggy:peggy@localhost:5432/peggy_test
+        run: |
+          pnpm --filter @peggy/auth test:integration
+          pnpm --filter @peggy/api test:integration
   contract:
     needs: setup
     runs-on: ubuntu-latest

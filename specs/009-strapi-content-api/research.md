@@ -166,3 +166,10 @@ Every 401 uses one fixed body (`message: "Missing or invalid API token"`), so ca
 **Finding (verified)**: No OpenAPI snapshot or coverage test exists in the repo. No dependency-cruiser config exists either; that's a pre-existing gap, out of scope.
 
 **Decision**: Add `apps/api/tests/openapi-coverage.test.ts`. It enumerates the Express router stack of the app built by `createApp` and fails if any mounted `METHOD path` lacks an entry in the OpenAPI document. Starting with the content-API routes (plus any existing routes it finds missing) keeps this slice's routes honest. Generating a TypeScript client is out of scope.
+## Baseline (T908, 2026-12-29)
+
+- `pnpm db:test:setup` created and migrated `peggy_test` (migrations 0000–0007).
+- `pnpm --filter @peggy/auth test:integration` on `peggy_test`: **9 files, 65 tests, all pass**, including `documents-draft-leak.test.ts` and `draft-leak.fixture.test.ts`. These suites had never run before; the `test` script was a no-op.
+- `pnpm --filter @peggy/auth test` (no DB): 2 files, 10 tests pass. Unit tests are now named `*.unit.test.ts` (`documents.convergence.test.ts` was renamed); `test` runs `vitest run .unit.test`.
+- **Pre-existing, not fixed in this slice**: the admin app's `test` target depends on `build` (nx `targetDefaults`), and `next build` fails without `NEXT_PUBLIC_API_URL` (`Error: NEXT_PUBLIC_API_URL is not set` while prerendering `/content-types`). Root `pnpm test` therefore fails locally unless that variable is exported. Admin unit tests themselves pass (90/90). ESLint also can't load `typescript-eslint` (known since T028).
+- **Build fix made during Setup**: adding `@types/qs` to `apps/api` triggered TS2742 (non-portable inferred types) on all 8 exported Express routers. They now carry an explicit `: Router` annotation.

@@ -24,29 +24,29 @@
 
 **Purpose**: make every package testable, and add dependencies and config. No runtime behavior changes.
 
-- [ ] T901 [P] Add vitest + `@vitest/coverage-v8` devDependencies and `"test": "vitest run --coverage"` to `packages/domain/package.json`; create `packages/domain/vitest.config.ts` with coverage `include: ["src/content-query/**"]` and `thresholds: { branches: 80 }` (constitution VII)
-- [ ] T902 [P] In `packages/auth/package.json`, replace `"test": "echo \"no tests yet\""` with:
+- [X] T901 [P] Add vitest + `@vitest/coverage-v8` devDependencies and `"test": "vitest run --coverage"` to `packages/domain/package.json`; create `packages/domain/vitest.config.ts` with coverage `include: ["src/content-query/**"]` and `thresholds: { branches: 80 }` (constitution VII)
+- [X] T902 [P] In `packages/auth/package.json`, replace `"test": "echo \"no tests yet\""` with:
   - `"test": "vitest run --exclude '**/*.integration.test.ts' --exclude '**/*draft-leak*.test.ts' --passWithNoTests"`, unit tests only, because CI's `test` job has no Postgres (research R-12)
   - `"test:integration": "vitest run"`
 
   `test` MUST NOT need a database.
-- [ ] T903 [P] Add the root script `db:test:setup` in `package.json`, backed by `scripts/db-test-setup.sh`. It is idempotent:
+- [X] T903 [P] Add the root script `db:test:setup` in `package.json`, backed by `scripts/db-test-setup.sh`. It is idempotent:
   - create `peggy_test` if missing, via `docker compose -f docker-compose.dev.yml exec -T db psql -U peggy -tc "SELECT 1 FROM pg_database WHERE datname='peggy_test'"`, then `CREATE DATABASE`
   - then run `DATABASE_URL=postgres://peggy:peggy@localhost:5432/peggy_test pnpm --filter @peggy/db migrate`
-- [ ] T904 [P] Add `qs@6.13.0` as a dependency and `@types/qs` as a devDependency in `apps/api/package.json` (research R-01)
-- [ ] T905 [P] Add `CONTENT_API_MAX_PAGE_SIZE` (integer 1–1000, default 100) to the config schema in `packages/config/src/`, and document it in `.env.example` (research R-08)
-- [ ] T906 [P] Set up HTTP tests in `apps/api` (fixes analysis I2):
+- [X] T904 [P] Add `qs@6.13.0` as a dependency and `@types/qs` as a devDependency in `apps/api/package.json` (research R-01)
+- [X] T905 [P] Add `CONTENT_API_MAX_PAGE_SIZE` (integer 1–1000, default 100) to the config schema in `packages/config/src/`, and document it in `.env.example` (research R-08)
+- [X] T906 [P] Set up HTTP tests in `apps/api` (fixes analysis I2):
   - add `vitest` and `supertest` + `@types/supertest` devDependencies
   - add scripts `"test": "vitest run --exclude 'tests/**/*.integration.test.ts' --passWithNoTests"` and `"test:integration": "vitest run"`
   - create `apps/api/vitest.config.ts` with the same env defaults as `packages/auth/vitest.config.ts` (`DATABASE_URL` → `peggy_test`, `fileParallelism: false`)
   - create `apps/api/tests/helpers/app.ts`, exporting `buildTestApp({ publicRateLimit })`: it builds the app via `createApp` with the content-API router, injects the `peggy_test` db, and sets `publicRateLimit` to 10,000/min by default so suites don't trip the limiter
-- [ ] T907 Run `pnpm install`. In `.github/workflows/ci.yml` and the sample copy `ci/ci.yml`, replace `echo "integration tests pending"` in the `integration` job with steps that:
+- [X] T907 Run `pnpm install`. In `.github/workflows/ci.yml` and the sample copy `ci/ci.yml`, replace `echo "integration tests pending"` in the `integration` job with steps that:
   - create `peggy_test` on the postgres service (`PGPASSWORD=peggy psql -h localhost -U peggy -c 'CREATE DATABASE peggy_test'`)
   - run `pnpm --filter @peggy/db migrate` with `DATABASE_URL=postgres://peggy:peggy@localhost:5432/peggy_test`
   - run `pnpm --filter @peggy/auth test:integration` and `pnpm --filter @peggy/api test:integration` with the same `DATABASE_URL`
 
   Leave the `test` job unchanged: it keeps running `pnpm test` with no DB. Depends on T902 and T906.
-- [ ] T908 Run `pnpm test` (must pass without a database) and `pnpm db:test:setup && pnpm --filter @peggy/auth test:integration` locally. Record the baseline pass/fail list in `specs/009-strapi-content-api/research.md` under a new "Baseline" heading. Fixing pre-existing failures is out of scope; just list them.
+- [X] T908 Run `pnpm test` (must pass without a database) and `pnpm db:test:setup && pnpm --filter @peggy/auth test:integration` locally. Record the baseline pass/fail list in `specs/009-strapi-content-api/research.md` under a new "Baseline" heading. Fixing pre-existing failures is out of scope; just list them.
 
 **Checkpoint**: `pnpm test` runs real unit suites with no DB, and `test:integration` runs DB suites against `peggy_test`.
 

@@ -2,7 +2,7 @@ import { Router } from "express";
 import { createToken, listTokens, revokeToken } from "@peggy/auth";
 import { authenticate, requireAuth } from "@peggy/auth";
 
-export const tokensRouter = Router();
+export const tokensRouter: Router = Router();
 
 tokensRouter.post("/tokens", async (req, res) => {
   const ctx = await authenticate(req as unknown as { headers?: { authorization?: string; cookie?: string } });

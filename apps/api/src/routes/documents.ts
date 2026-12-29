@@ -7,8 +7,8 @@ import {
 } from "@peggy/auth";
 import { authenticate, requireAuth, requirePermission } from "@peggy/auth";
 
-export const documentsRouter = Router();
-export const publicDocumentsRouter = Router();
+export const documentsRouter: Router = Router();
+export const publicDocumentsRouter: Router = Router();
 
 // Public routes (no auth)
 documentsRouter.use(async (req, res, next) => {

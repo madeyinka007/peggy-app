@@ -136,7 +136,7 @@ const spec = {
   },
 };
 
-export const openapiRouter = Router();
+export const openapiRouter: Router = Router();
 openapiRouter.get("/openapi.json", (_req, res) => {
   res.json(spec);
 });

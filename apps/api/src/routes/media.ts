@@ -2,7 +2,7 @@ import { Router } from "express";
 import { MediaService, FileTooLargeError } from "@peggy/storage";
 import { authenticate, requireAuth, requirePermission } from "@peggy/auth";
 
-export const mediaRouter = Router();
+export const mediaRouter: Router = Router();
 
 // Shared service instance backed by the caller's db + provider. Production
 // entry points (server.ts / lambda.ts) call initMediaService once at boot so

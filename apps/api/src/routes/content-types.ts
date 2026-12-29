@@ -6,7 +6,7 @@ import {
 } from "@peggy/auth";
 import { authenticate, requireAuth, requirePermission } from "@peggy/auth";
 
-export const contentTypesRouter = Router();
+export const contentTypesRouter: Router = Router();
 
 /** T802: malformed ids 400 before reaching the service (drizzle's uuid parse would 500/crash). */
 function uuidGuard(id: string, fieldId?: string): string | null {

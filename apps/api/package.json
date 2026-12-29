@@ -8,7 +8,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
     "dev": "tsx watch src/server.ts",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "test": "vitest run .unit.test --passWithNoTests",
+    "test:integration": "vitest run"
   },
   "dependencies": {
     "@peggy/config": "workspace:*",
@@ -18,10 +20,16 @@
     "@peggy/shared": "workspace:*",
     "@peggy/storage": "workspace:*",
     "express": "4.21.2",
-    "serverless-http": "3.2.0"
+    "serverless-http": "3.2.0",
+    "qs": "6.13.0",
+    "@peggy/domain": "workspace:*"
   },
   "devDependencies": {
     "@types/express": "5.0.0",
-    "tsx": "4.19.2"
+    "tsx": "4.19.2",
+    "@types/qs": "6.9.17",
+    "vitest": "4.1.12",
+    "supertest": "7.0.0",
+    "@types/supertest": "6.0.2"
   }
 }

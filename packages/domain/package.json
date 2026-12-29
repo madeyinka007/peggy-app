@@ -9,7 +9,11 @@
     "build": "tsc -b",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
-    "test": "echo \"no tests yet\""
+    "test": "vitest run --coverage --passWithNoTests"
   },
-  "dependencies": {}
+  "dependencies": {},
+  "devDependencies": {
+    "vitest": "4.1.12",
+    "@vitest/coverage-v8": "4.1.12"
+  }
 }

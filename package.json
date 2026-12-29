@@ -12,7 +12,8 @@
     "typecheck": "pnpm nx run-many -t typecheck",
     "lint": "pnpm nx run-many -t lint",
     "test": "pnpm nx run-many -t test",
-    "doctor": "pnpm --filter @peggy/config doctor"
+    "doctor": "pnpm --filter @peggy/config doctor",
+    "db:test:setup": "sh scripts/db-test-setup.sh"
   },
   "devDependencies": {
     "eslint": "9.15.0",

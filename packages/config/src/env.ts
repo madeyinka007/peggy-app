@@ -28,6 +28,7 @@ export const envSchema = z.object({
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),
   RATE_LIMIT_PRESET: z.enum(["lambda", "dev"]).default("lambda"),
+  CONTENT_API_MAX_PAGE_SIZE: z.coerce.number().int().min(1).max(1000).default(100),
   AUDIT_RETENTION_MONTHS: z.coerce.number().int().positive().default(12),
   WEBHOOK_WORKER_ENABLED: z.coerce.boolean().default(false),
   SESSION_EXPIRES_DAYS: z.coerce.number().int().positive().default(7),

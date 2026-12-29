@@ -7,7 +7,7 @@ import {
   assignRoleToUser, removeRoleFromUser,
 } from "@peggy/auth";
 
-export const rbacRouter = Router();
+export const rbacRouter: Router = Router();
 
 rbacRouter.use(async (req, res, next) => {
   const ctx = await authenticate(req as unknown as { headers?: { authorization?: string; cookie?: string } });
