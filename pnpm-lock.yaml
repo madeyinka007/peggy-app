@@ -12,6 +12,9 @@ importers:
         specifier: ^9.15.9
         version: 9.15.9
     devDependencies:
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
       eslint:
         specifier: 9.15.0
         version: 9.15.0
@@ -239,6 +242,9 @@ importers:
       '@peggy/db':
         specifier: workspace:*
         version: link:../db
+      '@peggy/shared':
+        specifier: workspace:*
+        version: link:../shared
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@neondatabase/serverless@0.10.4)(@types/pg@8.11.10)(kysely@0.29.7)(pg@8.13.1)
@@ -1306,6 +1312,9 @@ packages:
 
   '@types/methods@1.1.4':
     resolution: {integrity: sha512-ymXWVrDiCxTBE3+RIrrP533E70eA+9qu7zdWoHuOmGujkYtzf4HQF96b8nwHLqhuf4ykX61IGRIB38CC6/sImQ==}
+
+  '@types/node@22.20.8':
+    resolution: {integrity: sha512-HIbu2jGjtyPQptTmB/D/rtGXwdz5ZRxQ9AkMJCT/t7jNNg/+91X+pOBGV9/PC1Qt78QXrnptUfkssoDQyWgsAA==}
 
   '@types/node@26.6.6':
     resolution: {integrity: sha512-MzQj+8Kx3XI40OmUAE6Qoh58ZMNstNNMwn2nfd3qWsfe7nDNSqJNzes4njhz6AHwrSHOffSLwXU6yb474Q4aog==}
@@ -2999,6 +3008,9 @@ packages:
     engines: {node: '>=14.17'}
     hasBin: true
 
+  undici-types@6.21.0:
+    resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
+
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
@@ -3880,7 +3892,7 @@ snapshots:
   '@types/body-parser@1.19.6':
     dependencies:
       '@types/connect': 3.4.38
-      '@types/node': 26.6.6
+      '@types/node': 22.20.8
 
   '@types/chai@5.2.3':
     dependencies:
@@ -3889,7 +3901,7 @@ snapshots:
 
   '@types/connect@3.4.38':
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 22.20.8
 
   '@types/cookiejar@2.1.5': {}
 
@@ -3899,7 +3911,7 @@ snapshots:
 
   '@types/express-serve-static-core@5.1.3':
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 22.20.8
       '@types/qs': 6.9.17
       '@types/range-parser': 1.2.7
       '@types/send': 1.2.1
@@ -3917,19 +3929,24 @@ snapshots:
 
   '@types/methods@1.1.4': {}
 
+  '@types/node@22.20.8':
+    dependencies:
+      undici-types: 6.21.0
+
   '@types/node@26.6.6':
     dependencies:
       undici-types: 8.9.0
+    optional: true
 
   '@types/pg@8.11.10':
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 22.20.8
       pg-protocol: 1.16.1
       pg-types: 4.1.0
 
   '@types/pg@8.11.6':
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 22.20.8
       pg-protocol: 1.16.1
       pg-types: 4.1.0
 
@@ -3947,18 +3964,18 @@ snapshots:
 
   '@types/send@1.2.1':
     dependencies:
-      '@types/node': 26.6.6
+      '@types/node': 22.20.8
 
   '@types/serve-static@2.2.0':
     dependencies:
       '@types/http-errors': 2.0.5
-      '@types/node': 26.6.6
+      '@types/node': 22.20.8
 
   '@types/superagent@8.1.11':
     dependencies:
       '@types/cookiejar': 2.1.5
       '@types/methods': 1.1.4
-      '@types/node': 26.6.6
+      '@types/node': 22.20.8
       form-data: 4.0.6
 
   '@types/supertest@6.0.2':
@@ -5611,7 +5628,10 @@ snapshots:
 
   typescript@5.6.3: {}
 
-  undici-types@8.9.0: {}
+  undici-types@6.21.0: {}
+
+  undici-types@8.9.0:
+    optional: true
 
   unpipe@1.0.0: {}
 

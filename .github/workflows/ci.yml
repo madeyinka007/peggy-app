@@ -39,6 +39,9 @@ jobs:
   unit:
     needs: setup
     runs-on: ubuntu-latest
+    env:
+      # The admin static export prerenders pages that read the API URL.
+      NEXT_PUBLIC_API_URL: http://localhost:3000
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
