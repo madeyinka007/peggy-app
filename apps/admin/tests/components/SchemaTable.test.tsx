@@ -79,8 +79,20 @@ describe("cellText", () => {
     expect(cellText(field({ name: "d", fieldType: "dynamiczone" }), [{}, {}])).toBe("2 entries");
     expect(cellText(field({ name: "r", fieldType: "relation" }), "x")).toBe("relation");
     expect(cellText(field({ name: "c", fieldType: "component" }), {})).toBe("component");
-    expect(cellText(field({ name: "r", fieldType: "richtext" }), "x")).toBe("rich text");
+    expect(cellText(field({ name: "r", fieldType: "richtext" }), { blocks: [] })).toBe("rich text");
     expect(cellText(field({ name: "j", fieldType: "json" }), {})).toBe("JSON");
+  });
+
+  it("renders rich text / markdown strings as a plain-text preview", () => {
+    const rt = field({ name: "r", fieldType: "richtext" });
+    const md = field({ name: "m", fieldType: "markdown" });
+    expect(cellText(rt, "All sports related content")).toBe("All sports related content");
+    expect(cellText(rt, "<p>Hello <strong>world</strong></p>")).toBe("Hello world");
+    expect(cellText(md, "## Title\n\n**bold** and [a link](https://x.y)")).toBe("Title bold and a link");
+    expect(cellText(rt, "<p></p>")).toBe("—");
+    const long = cellText(rt, "word ".repeat(40));
+    expect(long.length).toBeLessThanOrEqual(80);
+    expect(long.endsWith("…")).toBe(true);
   });
 
   it("renders empty as an em dash", () => {

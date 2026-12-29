@@ -43,6 +43,23 @@ function pluralize(n: number, one: string, many: string): string {
   return n === 1 ? `1 ${one}` : `${n} ${many}`;
 }
 
+const PREVIEW_MAX = 80;
+
+/** Plain-text preview of a rich-text/markdown string: strips HTML tags and
+ *  common markdown markers, collapses whitespace, truncates with an ellipsis. */
+export function textPreview(src: string): string {
+  const text = src
+    .replace(/<[^>]*>/g, " ")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
+    .replace(/[*_~`]+/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text.length > PREVIEW_MAX ? `${text.slice(0, PREVIEW_MAX - 1).trimEnd()}…` : text;
+}
+
 /** Render one cell value. Unknown field types fall back to a JSON dump. */
 export function cellText(field: RegistryField, raw: unknown): string {
   if (raw === null || raw === undefined || raw === "") return "—";
@@ -67,6 +84,10 @@ export function cellText(field: RegistryField, raw: unknown): string {
     }
     if (t === "relation") return "relation";
     if (t === "component") return "component";
+    if ((t === "richtext" || t === "markdown") && typeof raw === "string") {
+      const preview = textPreview(raw);
+      return preview === "" ? "—" : preview;
+    }
     return t === "json" ? "JSON" : "rich text";
   }
   console.warn(`[SchemaTable] Unknown fieldType "${t}" for field "${field.name}" — rendering JSON dump.`);
