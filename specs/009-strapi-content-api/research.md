@@ -90,7 +90,7 @@ The field name is always a bound parameter (`data->$n`), never interpolated. Cli
 
 ## R-08 Pagination
 
-**Decision**: Page mode (`page`, `pageSize`) and offset mode (`start`, `limit`) are mutually exclusive (400 if both are used). Values must be integers: `page ≥ 1`, `1 ≤ pageSize ≤ max`, `start ≥ 0`, `1 ≤ limit ≤ max`. The max comes from env `CONTENT_API_MAX_PAGE_SIZE`, default 100, validated in `@peggy/config`. `withCount` defaults to `true`; when `false`, the count query is skipped. Meta shapes follow Strapi (`pageCount` = `ceil(total/pageSize)`; 0 when total is 0).
+**Decision**: Page mode (`page`, `pageSize`) and offset mode (`start`, `limit`) are mutually exclusive (400 if both are used). Values must be integers: `page ≥ 1`, `1 ≤ pageSize ≤ max`, `start ≥ 0`, `1 ≤ limit ≤ max`. Defaults: page mode `page=1, pageSize=25`; offset mode `start=0, limit=25`. If only one parameter of a mode is given, the other takes its default. The max comes from env `CONTENT_API_MAX_PAGE_SIZE`, default 100, validated in `@peggy/config`. `withCount` defaults to `true`; when `false`, the count query is skipped. Meta shapes follow Strapi (`pageCount` = `ceil(total/pageSize)`; 0 when total is 0).
 
 `limit=-1` (Strapi's "all") is **not supported** and returns 400. It conflicts with the cap.
 
@@ -109,7 +109,7 @@ The field name is always a bound parameter (`data->$n`), never interpolated. Cli
 
 ## R-11 Errors
 
-`ContentApiError` (domain) has `status` and `name` (`ValidationError` | `NotFoundError` | `InternalServerError`), plus `message` and `details`. `details.errors` holds `{ path: string[], message }` items, matching Strapi's `ValidationError.details.errors`.
+`ContentApiError` (domain) has `status` and `name` (`ValidationError` 400 | `UnauthorizedError` 401 | `ForbiddenError` 403 | `NotFoundError` 404 | `RateLimitError` 429 | `InternalServerError` 500), plus `message` and `details`. `details.errors` holds `{ path: string[], message }` items, matching Strapi's `ValidationError.details.errors`.
 
 The router's error middleware maps known errors directly. Anything unknown is logged server-side with the request id and returned as a generic 500 body. Messages never interpolate SQL or DB errors (FR-027).
 
@@ -124,10 +124,45 @@ The router's error middleware maps known errors directly. Anything unknown is lo
 **Decision**:
 
 - **`packages/domain`**: add vitest; `test` runs unit tests with coverage (threshold: 80% branches on `content-query/**`).
-- **`packages/auth`**: split into `test:unit` (no DB) and `test:integration` (needs `DATABASE_URL`); `test` runs both locally.
+- **`packages/auth`**: split into `test:unit` (no DB) and `test:integration` (needs `DATABASE_URL`). `test` runs **only `test:unit`**, because CI's `test` job runs `pnpm test` with no Postgres service (verified in `.github/workflows/ci.yml`). Integration suites run only through `test:integration`, locally and in the CI `integration` job.
+- **`apps/api`**: add vitest, supertest and a `vitest.config.ts` defaulting `DATABASE_URL` to `peggy_test` (same pattern as `packages/auth/vitest.config.ts`). It gets the same `test` (unit, HTTP tests with stubbed services) vs `test:integration` (HTTP + DB) split. This is set up in Phase 1, because story phases write `apps/api` tests.
 - **Root script `db:test:setup`**: creates `peggy_test` if missing and runs migrations against it.
 - **CI `integration` job**: create `peggy_test` on the service, migrate, run `pnpm --filter @peggy/auth test:integration`. The draft-leak suite is included, making it the hard gate the constitution requires.
 
 ## R-13 Performance (SC-908)
 
 1,000 published docs, one page of 25: the plan uses 2 queries (count + page) over an indexed join (`document_locales` PK, `documents.content_type_id`). JSONB predicates scan within one content type, which is acceptable at this scale. A GIN index on `document_versions.data` is **not** added in this slice. A seeded benchmark in the quickstart verifies the target, and GIN/expression indexes are the documented next step if it misses.
+
+## R-14 Token authentication (FR-030, FR-031, FR-033)
+
+**Finding (verified)**:
+- `api_tokens` stores `prefix` (`pk_`/`sk_`), a SHA-256 `hashedToken`, `scopes text[]`, `revokedAt` and `lastUsedAt`.
+- `validateToken` (`packages/auth/src/tokens.ts`) checks the hash and revocation and updates `lastUsedAt`, but uses the per-call `getDb()` pool (R-03).
+- `bearerTokenAuth` additionally builds a Better Auth instance per call to load the user.
+- Nothing checks scopes anywhere.
+
+**Decision**: The content-API service gets `authenticateContentRequest(authorizationHeader)`, which uses the injected db:
+1. Header must match `^Bearer (pk_|sk_)[0-9a-f]{64}$`; otherwise 401.
+2. Look up the hashed token joined with `user` in **one query**: `revoked_at IS NULL`, `user.is_active = true`. No row → 401.
+3. `content:read` ∉ `scopes` → 403.
+4. Update `last_used_at` with a fire-and-forget query. A failure here is logged and doesn't fail the request.
+
+Every 401 uses one fixed body (`message: "Missing or invalid API token"`), so callers can't tell which check failed. It runs as router middleware before query parsing, so unauthenticated requests never reach the parser.
+
+**Rationale**: This reuses the existing token model and hashing, with no schema change. One indexed query per request (`hashed_token` is unique) keeps it fast and avoids the per-call Better Auth instance.
+
+**Alternatives**: Reuse `authenticate()` from `middleware.ts` (rejected: per-call pools and Better Auth instance, and it also accepts session cookies, which would let an admin browser session read the public API). Session cookies are deliberately not accepted on the content API.
+
+## R-15 Public rate limit (FR-032, constitution VI)
+
+**Finding (verified)**: `checkRateLimit(store, key, limit, windowMs)` in `packages/http/src/rate-limit.ts` already stores counters in Postgres (table `rate_limits`). `createApp` applies it only to `/api/auth` (5/min/IP).
+
+**Decision**: In `createApp`, add a second limiter on `/api/v1/public`: key `public:<ip>`, 100 requests per 60 s, taken from the `RATE_LIMIT_PRESET` `lambda` values. Over the limit it returns 429 in the content-API error envelope (`RateLimitError`) with `Retry-After` set to the seconds left in the window. Like the auth limiter, it fails open on store errors and logs them. It's registered before routes, so it runs before token checks (US7 AC5).
+
+**Alternatives**: Limit per token (deferred to Slice 11 quotas). An in-memory limiter (rejected by constitution VI).
+
+## R-16 OpenAPI route coverage (FR-029, constitution VII)
+
+**Finding (verified)**: No OpenAPI snapshot or coverage test exists in the repo. No dependency-cruiser config exists either; that's a pre-existing gap, out of scope.
+
+**Decision**: Add `apps/api/tests/openapi-coverage.test.ts`. It enumerates the Express router stack of the app built by `createApp` and fails if any mounted `METHOD path` lacks an entry in the OpenAPI document. Starting with the content-API routes (plus any existing routes it finds missing) keeps this slice's routes honest. Generating a TypeScript client is out of scope.

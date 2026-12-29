@@ -7,13 +7,25 @@
 - Dev DB migrated: `pnpm --filter @peggy/db migrate` (applies `0008_content_query_fns`)
 - Test DB: `pnpm db:test:setup` (creates and migrates `peggy_test`)
 - API running: `pnpm --filter @peggy/api dev` (port 3000)
+- A content token. Sign in as the super-admin, then create one:
+
+```bash
+curl -s -c c.txt -X POST localhost:3000/api/auth/sign-in/email -H "Content-Type: application/json" \
+  -H "Origin: http://localhost:3001" -d '{"email":"admin@example.com","password":"adminpass123"}'
+T=$(curl -s -b c.txt -X POST localhost:3000/api/v1/tokens -H "Content-Type: application/json" \
+  -d '{"name":"qa","scopes":["content:read"]}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])')
+H="Authorization: Bearer $T"
+```
+
+Every request below sends `-H "$H"` unless stated otherwise.
 
 ## 1. Automated suites (must run, not echo)
 
 ```bash
 pnpm --filter @peggy/domain test            # parser/validator unit tests + coverage (≥80% branches)
-pnpm --filter @peggy/auth test:integration  # SQL emitter, service, draft-leak fixture
-pnpm test                                   # whole repo, same as CI
+pnpm --filter @peggy/auth test:integration  # SQL emitter, service, token auth, draft-leak fixture
+pnpm --filter @peggy/api test:integration   # HTTP: routes, errors, tokens, rate limit, OpenAPI coverage
+pnpm test                                   # unit suites only, same as CI's `test` job (no DB)
 ```
 
 Expected: all green, and the coverage report shows `content-query/**` branches ≥ 80%.
@@ -46,6 +58,18 @@ Set `B=http://localhost:3000/api/v1/public` and check:
 
 Check: `grep -iE "select|params:|at .*\.ts" <body>` finds nothing for any response.
 
-## 4. Performance (SC-908)
+## 4. Access (all must match; SC-909)
+
+| Request | Expect |
+|---|---|
+| `$B/qa-articles` with no header | 401 `UnauthorizedError` |
+| `-H "Authorization: Token $T"` / `-H "Authorization: Bearer nope"` | 401, same body |
+| Revoke the token (`DELETE /api/v1/tokens/:id`), retry | 401, same body |
+| Token created with `"scopes":[]` | 403 `ForbiddenError` |
+| Admin session cookie only (`-b c.txt`), no Bearer | 401 (cookies not accepted) |
+| Valid token, `$B/qa-articles/<draft-only id>` | 404 (token never unlocks drafts) |
+| 101 requests in under a minute from one IP | the 101st is 429 `RateLimitError` with `Retry-After` |
+
+## 5. Performance (SC-908)
 
 `pnpm --filter @peggy/auth bench:content-api` seeds 1,000 published docs and times 50 list requests (page of 25, one filter, one sort). Expect p95 under 300 ms locally. Record the numbers in `research.md` under "Verify-live results".

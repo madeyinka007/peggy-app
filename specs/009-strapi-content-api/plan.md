@@ -15,20 +15,20 @@ Replace the public read API at `/api/v1/public/:slug` with a Strapi v5–compati
 - a get-by-`documentId` route and single-type routes
 - Strapi's flat item shape and error envelope
 
-`populate` is accepted but not expanded.
+`populate` is accepted but not expanded. Every route requires a Bearer API token with the `content:read` scope and is rate limited to 100 req/min/IP (constitution §VI).
 
 The approach splits the query path into three layers:
 - a pure parser/validator in `@peggy/domain`, unit-tested to ≥ 80% branch coverage
 - a SQL emitter plus content-API service in `@peggy/auth`, with an injected DB client and integration tests on `peggy_test`
 - a thin router in `apps/api` that parses the raw query string itself, because Express's default qs settings corrupt deep Strapi filters (research R-01)
 
-The test scripts and the CI integration job are fixed so these suites and the draft-leak gate actually run.
+The test scripts and the CI integration job are fixed so these suites and the draft-leak gate actually run. Token checks reuse the existing `api_tokens` model through one indexed query on the injected DB (research R-14), and the rate limit reuses the existing Postgres-backed `checkRateLimit` (R-15).
 
 ## Technical Context
 
 **Language/Version**: TypeScript 5.6 on Node.js 22 LTS
 
-**Primary Dependencies**: Express 4.21 (API), Drizzle ORM (SQL), `qs` 6.13 (new explicit dep of `apps/api`), Vitest 4 (+ `@vitest/coverage-v8` in `@peggy/domain`)
+**Primary Dependencies**: Express 4.21 (API), Drizzle ORM (SQL), `qs` 6.13 (new explicit dep of `apps/api`), Vitest 4 (+ `@vitest/coverage-v8` in `@peggy/domain`; + supertest in `apps/api`)
 
 **Storage**: PostgreSQL 16. No new tables. Migration `0008` adds two `IMMUTABLE` safe-cast SQL functions (R-04).
 
@@ -48,6 +48,7 @@ The test scripts and the CI integration job are fixed so these suites and the dr
 - qs depth 10 / arrayLimit 100
 - At most 5 levels of logical nesting and 50 conditions
 - Max page size from config (default 100)
+- Bearer token with `content:read` on every route; 100 req/min/IP, checked before the token
 
 **Scale/Scope**:
 - 3 routes, 21 operators + 3 logical operators
@@ -69,12 +70,16 @@ The test scripts and the CI integration job are fixed so these suites and the dr
 | IV Auth port | ✅ n/a | No auth changes |
 | V Single project | ✅ | Same artifact on Lambda and local, with the DB client injected at boot in both `server.ts` and `lambda.ts` |
 | VI Draft-leak fixture is a hard CI gate | ✅ **Fixes a violation** | Fixture today never runs (`test` echoes). Now part of `test:integration` in the CI integration job. |
-| VI Public rate limit 100/min/IP | ⚠️ **Pre-existing gap, not widened** | Not applied to public routes today. Deferred to Slice 11 (spec Assumptions). See Complexity Tracking. |
+| VI Public rate limit 100/min/IP | ✅ **Fixes a violation** | `createApp` adds a Postgres-backed limiter on `/api/v1/public` (research R-15). |
+| VI Bearer tokens for public API | ✅ **Fixes a violation** | Every content-API route requires a `pk_`/`sk_` token with `content:read` (FR-030, FR-031; research R-14). Session cookies aren't accepted. |
+| VI Draft-leak fixture uses a public token | ✅ | Fixture runs with a valid `content:read` token and still gets 0 rows / 404 (SC-906). |
 | VI CORS allowlist | ✅ | Unchanged |
 | VII Filter compiler ≥ 80% branch coverage | ✅ | Coverage threshold enforced on `content-query/**` in the domain test run |
-| VII OpenAPI covers 100% of routes | ✅ | Three routes and schemas added (FR-029) |
+| VII OpenAPI covers 100% of routes | ✅ | Three routes and schemas added, plus a route-coverage test (FR-029, research R-16) |
+| VII Arch tests / dependency-cruiser | ⚠️ **Pre-existing gap** | No arch tooling exists in the repo. This slice adds a P-01 import check on the new router only; full tooling is a follow-up. |
+| Workflow: branch from `develop` | ⚠️ **Pre-existing gap** | No `develop` branch exists; every slice so far branched from `main`. Unchanged here. |
 
-**Gate result: PASS.** One pre-existing deviation is justified below. Re-check after Phase 1 design: PASS, no new deviations; the design moved two existing violations (P-01, the draft-leak gate) into compliance.
+**Gate result: PASS.** Re-check after `/speckit-analyze` remediation (2026-12-29): PASS. The design brings five existing violations into compliance: P-01, the draft-leak gate, the public rate limit, Bearer tokens on the public API, and OpenAPI coverage. Two workflow/tooling gaps predate this slice and are listed above as follow-ups, not waived.
 
 ## Project Structure
 
@@ -110,16 +115,19 @@ packages/domain/
 
 packages/auth/src/
 ├── content-query-sql.ts    # FilterNode/SortKey → drizzle sql (typed extracts, LIKE escaping)
-├── content-api.ts          # initContentApi(db); list/one/single; row → flat item; fields projection
+├── content-api.ts          # initContentApi(db); authenticateContentRequest; list/one/single; row → flat item; fields projection
 ├── content-api.integration.test.ts
 ├── documents-draft-leak.test.ts   # retargeted to content-api service
 └── query-engine.ts         # DELETED
 
 packages/db/drizzle/0008_content_query_fns.sql   # peggy_try_timestamptz / peggy_try_time
 packages/config/src/        # CONTENT_API_MAX_PAGE_SIZE (default 100)
+packages/http/src/app.ts    # /api/v1/public limiter: 100/min/IP, Postgres store, 429 RateLimitError
 
 apps/api/src/
-├── routes/content-api.ts   # raw qs parse, service calls, Strapi error middleware
+├── routes/content-api.ts   # token middleware, raw qs parse, service calls, Strapi error middleware
+├── vitest.config.ts        # new; DATABASE_URL defaults to peggy_test
+├── tests/                  # supertest HTTP tests + openapi-coverage.test.ts
 ├── routes/documents.ts     # public handlers + publicDocumentsRouter removed
 ├── server.ts, lambda.ts    # initContentApi(db); mount content-api router at /api/v1/public
 └── openapi.ts              # 3 routes + schemas
@@ -134,12 +142,13 @@ package.json                # db:test:setup
 
 | Deviation | Why accepted | Simpler alternative rejected because |
 |---|---|---|
-| Public routes still lack the constitution's 100 req/min/IP limit | Pre-existing; this slice doesn't widen exposure (same published-only, unauthenticated surface). Scheduled for Slice 11 with token/role access control, so rate limits and per-token quotas are designed together. | Adding it here would split rate-limit design across two slices and couple a query-engine slice to infra policy |
 | Single-type "one document" rule is enforced at read time (earliest published), not at write time | The admin API doesn't stop a second single-type document today. A read rule makes the public response deterministic now. | A write-time guard changes the admin document API, which is out of scope. It's noted as a follow-up. |
 
 ## Follow-ups (not in this slice)
 
-- Memoize `getDb()` across admin services (pool-per-call leak, research R-03)
+- Memoize `getDb()` across admin services (pool-per-call leak, research R-03); raise its priority, since it affects Lambda and Neon connection limits
+- `deleteField` keeps the row and only touches `updatedAt` despite its "deprecate" comment; add real deprecation
+- Arch-boundary tooling (dependency-cruiser) and a `develop` branch, per the constitution
 - Write-time single-type guard
 - GIN or expression indexes if the SC-908 benchmark misses
-- Slice 10: relations, `populate` and relation filters. Slice 11: access control, rate limits, private fields and `status=draft`.
+- Slice 10: relations, `populate` and relation filters. Slice 11: tokenless Public role, per-type token scopes, per-token quotas, token expiry, private fields and `status=draft`.

@@ -15,7 +15,7 @@ These are in-memory only and never persisted.
 
 ### SchemaDescriptor (input to the parser)
 - `slug: string`, `kind: "collection" | "single"`, `isLocalized: boolean`
-- `fields: Record<string, RegistryFieldType>`: active-schema content fields, deprecated fields excluded
+- `fields: Record<string, RegistryFieldType>`: every `content_fields` row of the content type ("active schema"; field deletion currently keeps the row, see spec Out of Scope)
 - `limits: { maxPageSize: number; maxDepth: 5; maxConditions: 50; maxSortKeys: 5; maxInValues: 100 }`
 - `locales: { codes: string[]; default: string }`: active locales only
 
@@ -43,7 +43,10 @@ These are in-memory only and never persisted.
 
 ### ValidationIssue / ContentApiError
 - `ValidationIssue`: `{ path: string[]; message: string }`, e.g. `path: ["filters","$or","1","title","$containz"]`
-- `ContentApiError`: `{ status: 400 | 404 | 500; name: "ValidationError" | "NotFoundError" | "InternalServerError"; message: string; details: { errors?: ValidationIssue[] } }`
+- `ContentApiError`: `{ status: 400 | 401 | 403 | 404 | 429 | 500; name: "ValidationError" | "UnauthorizedError" | "ForbiddenError" | "NotFoundError" | "RateLimitError" | "InternalServerError"; message: string; details: { errors?: ValidationIssue[] } }`
+
+### ContentApiPrincipal (service-side, not domain)
+- `{ tokenId: string; userId: string; prefix: "pk_" | "sk_"; scopes: string[] }`, resolved by `authenticateContentRequest` (research R-14). Requires `scopes` ∋ `content:read`.
 
 ## Validation rules (summary; full matrix in research R-05..R-09)
 
@@ -63,4 +66,4 @@ These are in-memory only and never persisted.
 
 Source row: `documents` ⋈ `document_locales` (published pointer NOT NULL, locale = q.locale) ⋈ `document_versions` (published version), `documents.deleted_at IS NULL`, `content_type_id` = type.
 
-Item = `{ id, documentId, ...data, createdAt, updatedAt, publishedAt, locale }` (system mapping: research R-06). If `fields` is given, the item keeps only those keys plus `id` and `documentId`. If `data` holds keys for deprecated fields, they are dropped from the response.
+Item = `{ id, documentId, ...data, createdAt, updatedAt, publishedAt, locale }` (system mapping: research R-06). If `fields` is given, the item keeps only those keys plus `id` and `documentId`. If `data` holds keys with no matching field row, they are dropped from the response.
