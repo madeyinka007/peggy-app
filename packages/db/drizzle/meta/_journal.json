@@ -64,6 +64,13 @@
       "when": 1798560000000,
       "tag": "0008_content_query_fns",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798560100000,
+      "tag": "0009_content_query_utc",
+      "breakpoints": true
     }
   ]
 }

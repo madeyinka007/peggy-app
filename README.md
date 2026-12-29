@@ -70,6 +70,17 @@ Or run `pnpm --filter @peggy/auth seed:content-api`, which seeds demo content (`
 - `pagination[limit]=-1` is rejected.
 - Unknown parameters, fields and operators return 400 instead of being ignored.
 
+**Breaking change (slice 009): migrating from the old public API.** The pre-009 routes are gone.
+
+| Before | Now |
+|---|---|
+| `GET /api/v1/public/:collectionSlug` with no auth | `GET /api/v1/public/:slug` with `Authorization: Bearer <content:read token>`; requests without a token get 401 |
+| `GET /api/v1/public/:collectionSlug/:slug` (lookup by slug) | `GET /api/v1/public/:slug?filters[slug][$eq]=<slug>`, and take `data[0]`. The second path segment is now a UUID `documentId`, so anything else gets 400 |
+| `{ documentId, data: { …fields }, slug, … }` | flat Strapi item `{ id, documentId, …fields, createdAt, updatedAt, publishedAt, locale }` |
+| unknown query params ignored, bad values → 500 | 400 `ValidationError` with a path for each problem |
+
+Dates in filters are compared in UTC. A value without an offset (`2026-01-01`, `2026-01-01T10:00`) means UTC; `Z` or `±hh:mm` is honored. If the API sits behind a reverse proxy or load balancer, set `TRUST_PROXY` (e.g. `1`), otherwise all clients share one rate-limit bucket.
+
 Full contract: `specs/009-strapi-content-api/contracts/content-api.md`. OpenAPI: `GET /api/v1/openapi.json`.
 
 ## Tests

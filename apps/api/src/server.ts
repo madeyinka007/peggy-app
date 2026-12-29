@@ -29,6 +29,7 @@ const app = createApp({
     return h.ok;
   },
   rateLimitStore: db,
+  trustProxy: config.TRUST_PROXY,
   routes: mountApiRoutes,
 });
 

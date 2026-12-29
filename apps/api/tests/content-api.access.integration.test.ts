@@ -77,3 +77,25 @@ describe("content API access (US7)", () => {
     expect(anon.status).toBe(429);
   });
 });
+
+describe("rate limit behind a proxy (code review)", () => {
+  it("gives each forwarded client its own bucket when trustProxy is set", async () => {
+    const t = await createTestToken(c);
+    const behindProxy = buildTestApp({ publicRateLimit: { limit: 2, windowMs: 60_000 }, trustProxy: "1" });
+    const hit = (ip: string) => request(behindProxy).get("/api/v1/public/posts").set("Authorization", bearer(t)).set("X-Forwarded-For", ip);
+    expect((await hit("203.0.113.1")).status).toBe(200);
+    expect((await hit("203.0.113.1")).status).toBe(200);
+    expect((await hit("203.0.113.1")).status).toBe(429);
+    // A different client behind the same proxy is unaffected.
+    expect((await hit("203.0.113.2")).status).toBe(200);
+  });
+
+  it("without trustProxy, a spoofed X-Forwarded-For does not escape the limit", async () => {
+    const t = await createTestToken(c);
+    const direct = buildTestApp({ publicRateLimit: { limit: 2, windowMs: 60_000 } });
+    const hit = (ip: string) => request(direct).get("/api/v1/public/posts").set("Authorization", bearer(t)).set("X-Forwarded-For", ip);
+    expect((await hit("203.0.113.3")).status).toBe(200);
+    expect((await hit("203.0.113.4")).status).toBe(200);
+    expect((await hit("203.0.113.5")).status).toBe(429);
+  });
+});

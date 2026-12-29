@@ -30,6 +30,7 @@ export const handler = serverless(
       return h.ok;
     },
     rateLimitStore: db,
+    trustProxy: config.TRUST_PROXY,
     routes: mountApiRoutes,
   }),
   { binary: false },

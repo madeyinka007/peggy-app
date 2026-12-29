@@ -16,6 +16,21 @@ export interface CreateAppOptions {
    * Applied to /api/v1/public before routing, so it runs before token checks.
    */
   publicRateLimit?: { limit: number; windowMs: number };
+  /**
+   * Express `trust proxy` (config TRUST_PROXY). Rate limits key on `req.ip`;
+   * behind a proxy that is the proxy's address unless this is set.
+   */
+  trustProxy?: string | boolean | number;
+}
+
+/** Parse TRUST_PROXY: "true"/"false", a hop count, or an IP/subnet list. */
+export function parseTrustProxy(v: string | boolean | number | undefined): boolean | number | string {
+  if (v === undefined || typeof v === "boolean" || typeof v === "number") return v ?? false;
+  const t = v.trim().toLowerCase();
+  if (t === "" || t === "false" || t === "0") return false;
+  if (t === "true") return true;
+  if (/^\d+$/.test(t)) return Number(t);
+  return v.trim();
 }
 
 /** Strapi-shaped 429 for the content API (contracts/content-api.md). */
@@ -37,6 +52,7 @@ function payloadTooLargeBody() {
 export function createApp(opts: CreateAppOptions = {}): Express {
   const app = express();
   const log = createLogger();
+  app.set("trust proxy", parseTrustProxy(opts.trustProxy));
 
   // CORS — allowlist only; never "*" with credentials
   app.use((req, res, next) => {

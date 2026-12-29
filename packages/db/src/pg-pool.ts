@@ -13,7 +13,10 @@ export class PgPoolAdapter implements DbClient {
   readonly db: ReturnType<typeof drizzle>;
 
   constructor(connectionString: string) {
-    this.pool = new Pool({ connectionString });
+    // Timestamp columns are `timestamp without time zone` holding UTC:
+    // drizzle writes toISOString() and reads values back as +0000. Pin the
+    // session to UTC so DB-side defaults (now()) and casts agree with that.
+    this.pool = new Pool({ connectionString, options: "-c TimeZone=UTC" });
     this.db = drizzle(this.pool, { schema });
   }
 

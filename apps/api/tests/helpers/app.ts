@@ -23,11 +23,12 @@ export function testDb(): DbClient {
   return client;
 }
 
-export function buildTestApp(opts: { publicRateLimit?: { limit: number; windowMs: number } } = {}): Express {
+export function buildTestApp(opts: { publicRateLimit?: { limit: number; windowMs: number }; trustProxy?: string } = {}): Express {
   const db = testDb();
   return createApp({
     rateLimitStore: db,
     publicRateLimit: opts.publicRateLimit ?? { limit: 10_000, windowMs: 60_000 },
+    ...(opts.trustProxy !== undefined ? { trustProxy: opts.trustProxy } : {}),
     routes: (app) => {
       app.use("/api/v1/public", contentApiRouter);
     },

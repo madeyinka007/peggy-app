@@ -117,3 +117,34 @@ describe("filter operators (US1)", () => {
     expect(r.meta.pagination.total).toBe(6);
   });
 });
+
+describe("datetime filters are independent of the session TimeZone (code review)", () => {
+  it("system and content date filters give the same rows on a non-UTC session", async () => {
+    const { drizzle } = await import("drizzle-orm/node-postgres");
+    const { initContentApi } = await import("./content-api.js");
+    const { createDbClient } = await import("@peggy/db");
+    const ny = new pg.Pool({ connectionString: process.env.DATABASE_URL, options: "-c TimeZone=America/New_York" });
+    const restore = createDbClient(process.env.DATABASE_URL!);
+    try {
+      const base = await queryList("qa-articles", { filters: { slug: "a" } });
+      const created = new Date(base.data[0]!.createdAt as string);
+      const iso = (ms: number) => new Date(created.getTime() + ms).toISOString();
+      const noOffset = (ms: number) => iso(ms).replace("Z", ""); // "2026-…T…:…:….sss" → UTC
+      initContentApi(drizzle(ny), { maxPageSize: 100 });
+      const tz = await ny.query("SHOW TimeZone");
+      expect(tz.rows[0].TimeZone).toBe("America/New_York");
+
+      expect(await match({ slug: "a", createdAt: { $lt: iso(1000) } })).toEqual(["a"]);
+      expect(await match({ slug: "a", createdAt: { $gt: iso(-1000) } })).toEqual(["a"]);
+      expect(await match({ slug: "a", createdAt: { $lt: iso(-1000) } })).toEqual([]);
+      expect(await match({ slug: "a", createdAt: { $between: [noOffset(-1000), noOffset(1000)] } })).toEqual(["a"]);
+      expect(await match({ slug: "a", publishedAt: { $gte: iso(-1000) } })).toEqual(["a"]);
+      // Content date field: "2026-01-15" means UTC midnight on both sides.
+      expect(await match({ releasedOn: { $eq: "2026-01-15" } })).toEqual(["a"]);
+      expect(await match({ releasedOn: { $gte: "2026-01-15T00:00:00Z", $lt: "2026-01-15T00:00:01Z" } })).toEqual(["a"]);
+    } finally {
+      initContentApi(restore.db, { maxPageSize: 100 });
+      await ny.end();
+    }
+  });
+});

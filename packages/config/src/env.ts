@@ -29,6 +29,10 @@ export const envSchema = z.object({
   CLOUDINARY_API_SECRET: z.string().optional(),
   RATE_LIMIT_PRESET: z.enum(["lambda", "dev"]).default("lambda"),
   CONTENT_API_MAX_PAGE_SIZE: z.coerce.number().int().min(1).max(1000).default(100),
+  // Express "trust proxy": "false" (default, direct exposure), "true", a hop
+  // count ("1"), or a comma-separated list of proxy IPs/subnets. Required
+  // behind nginx/ALB so per-IP rate limits key on the real client IP.
+  TRUST_PROXY: z.string().default("false"),
   AUDIT_RETENTION_MONTHS: z.coerce.number().int().positive().default(12),
   WEBHOOK_WORKER_ENABLED: z.coerce.boolean().default(false),
   SESSION_EXPIRES_DAYS: z.coerce.number().int().positive().default(7),

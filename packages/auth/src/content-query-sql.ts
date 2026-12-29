@@ -9,15 +9,20 @@ import { sql, type SQL } from "drizzle-orm";
 import { documents, documentLocales, documentVersions } from "@peggy/db";
 import type { FieldRef, FilterNode, Pagination, SortKey, TypedScalar, ValueKind } from "@peggy/domain";
 
-/** Typed value expression for a field (content JSONB key or system column). */
+/**
+ * Typed value expression for a field (content JSONB key or system column).
+ * System timestamps are `timestamp without time zone` holding UTC (drizzle
+ * writes toISOString() and reads them as +0000), so they are anchored with
+ * AT TIME ZONE 'UTC', never cast via the session TimeZone.
+ */
 export function fieldExpr(field: FieldRef, kind: ValueKind): SQL {
   if (field.source === "system") {
     switch (field.name) {
       case "id": return sql`${documents.id}`;
       case "documentId": return sql`${documents.documentId}`;
-      case "createdAt": return sql`(${documents.createdAt})::timestamptz`;
-      case "updatedAt": return sql`(${documentVersions.createdAt})::timestamptz`;
-      case "publishedAt": return sql`(${documentLocales.publishedAt})::timestamptz`;
+      case "createdAt": return sql`(${documents.createdAt} AT TIME ZONE 'UTC')`;
+      case "updatedAt": return sql`(${documentVersions.createdAt} AT TIME ZONE 'UTC')`;
+      case "publishedAt": return sql`(${documentLocales.publishedAt} AT TIME ZONE 'UTC')`;
       case "locale": return sql`${documentLocales.locale}`;
     }
   }
@@ -48,7 +53,8 @@ function bind(v: TypedScalar, kind: ValueKind): SQL {
   switch (kind) {
     case "number": return sql`${s}::numeric`;
     case "boolean": return sql`${s}::boolean`;
-    case "datetime": return sql`${s}::timestamptz`;
+    // Same parser as stored values: no offset means UTC (migration 0009).
+    case "datetime": return sql`peggy_try_timestamptz(${s}::text)`;
     case "time": return sql`${s}::time`;
     case "uuid": return sql`${s}::uuid`;
     case "text": return sql`${s}::text`;
