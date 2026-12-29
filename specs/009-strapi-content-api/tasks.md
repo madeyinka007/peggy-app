@@ -234,36 +234,36 @@ This phase comes first because every later story's HTTP tests depend on the gate
 
 ## Phase 7: User Story 4 — One document and single types (P2)
 
-- [ ] T941 [P] [US4] HTTP tests in `apps/api/tests/content-api.routes.integration.test.ts`, with a valid token:
+- [X] T941 [P] [US4] HTTP tests in `apps/api/tests/content-api.routes.integration.test.ts`, with a valid token:
   - a published `documentId` → 200 `{ data: item, meta: {} }`
   - draft-only, soft-deleted and unknown documents → identical 404 `NotFoundError` bodies
   - `not-a-uuid` → 400; `filters`/`sort`/`pagination` on the detail route → 400
   - single type → `data` is an object; with nothing published → 404; `/:singleSlug/:id` → 404
   - an old slug path `/category/finance` → 400 (the slug route is gone)
-- [ ] T942 [US4] Add `findOne(slug, documentId, query)` and `findSingle(slug, query)` to `packages/auth/src/content-api.ts`, on `publishedBase`. `findSingle` takes the published document with the earliest `documents.created_at` in the locale (plan, "Complexity Tracking").
-- [ ] T943 [US4] In `apps/api/src/routes/content-api.ts`, branch `GET /:slug` on `schema.kind`, and add `GET /:slug/:documentId` with the UUID check (400), detail-only parameters (`route: "detail"`) and 404 for single types. Run T941 to green.
+- [X] T942 [US4] Add `findOne(slug, documentId, query)` and `findSingle(slug, query)` to `packages/auth/src/content-api.ts`, on `publishedBase`. `findSingle` takes the published document with the earliest `documents.created_at` in the locale (plan, "Complexity Tracking").
+- [X] T943 [US4] In `apps/api/src/routes/content-api.ts`, branch `GET /:slug` on `schema.kind`, and add `GET /:slug/:documentId` with the UUID check (400), detail-only parameters (`route: "detail"`) and 404 for single types. Run T941 to green.
 
 ---
 
 ## Phase 8: User Story 5 — Field selection (P2)
 
-- [ ] T944 [P] [US5] Unit tests in `packages/domain/tests/content-query/fields-populate.test.ts`:
+- [X] T944 [P] [US5] Unit tests in `packages/domain/tests/content-query/fields-populate.test.ts`:
   - `fields=a,b` parses the same as `fields[0]=a&fields[1]=b`
   - unknown or relation/media/component/dynamiczone fields → 400; system fields allowed
   - `populate` as `*`, a string, an array or a nested object → `populateRequested: true`
   - a malformed `populate` → 400
-- [ ] T945 [P] [US5] HTTP tests in `apps/api/tests/content-api.fields.integration.test.ts`, with a valid token:
+- [X] T945 [P] [US5] HTTP tests in `apps/api/tests/content-api.fields.integration.test.ts`, with a valid token:
   - `fields[0]=title` → items with exactly the keys `id`, `documentId`, `title`
   - `fields[0]=publishedAt` included
   - `populate=*` → `meta.notices[0] === "populate is not yet supported; relations and media are returned unexpanded"` on the list, detail and single routes
-- [ ] T946 [US5] Implement `parseFields` and `parsePopulate` in `packages/domain/src/content-query/parse-fields.ts` and wire them into `parse-query.ts`. Apply the projection in `toItem` and add `meta.notices` in `packages/auth/src/content-api.ts`. Run T944–T945 to green.
+- [X] T946 [US5] Implement `parseFields` and `parsePopulate` in `packages/domain/src/content-query/parse-fields.ts` and wire them into `parse-query.ts`. Apply the projection in `toItem` and add `meta.notices` in `packages/auth/src/content-api.ts`. Run T944–T945 to green.
 
 ---
 
 ## Phase 9: User Story 6 — Tests run in CI (P2)
 
-- [ ] T947 [P] [US6] HTTP draft-leak fixture in `apps/api/tests/content-api.draft-leak.integration.test.ts`: with a valid `content:read` token, draft-only content → 0 rows on the list route and 404 on the detail and single routes, under filters, sort and `fields` (SC-906, constitution §VI)
-- [ ] T948 [US6] Confirm the coverage gate: `pnpm --filter @peggy/domain test` reports ≥ 80% branches on `src/content-query/**`. Add cases if it's short; lowering the threshold isn't an option.
+- [X] T947 [P] [US6] HTTP draft-leak fixture in `apps/api/tests/content-api.draft-leak.integration.test.ts`: with a valid `content:read` token, draft-only content → 0 rows on the list route and 404 on the detail and single routes, under filters, sort and `fields` (SC-906, constitution §VI)
+- [X] T948 [US6] Confirm the coverage gate: `pnpm --filter @peggy/domain test` reports ≥ 80% branches on `src/content-query/**`. Add cases if it's short; lowering the threshold isn't an option.
 - [ ] T949 [US6] Push the branch and verify CI:
   - the `test` job passes with no DB
   - the `integration` job's log shows the auth and api draft-leak suites ran
@@ -275,9 +275,9 @@ This phase comes first because every later story's HTTP tests depend on the gate
 
 ## Phase 10: Polish & cross-cutting
 
-- [ ] T950 [P] Document the three routes in `apps/api/src/openapi.ts`: a `bearerAuth` security scheme on all three, the parameters (`filters` as a deepObject, `sort`, `pagination`, `fields`, `locale`, `populate`), the item schema, the list/single envelopes, the page/offset meta and the error envelope with all six error names. Remove the old slug-lookup entry.
-- [ ] T951 [P] Add `apps/api/tests/openapi-coverage.test.ts`. It walks the Express router stack of the app from `createApp` and fails if any mounted `METHOD path` has no OpenAPI entry (FR-029, research R-16). Add entries for any existing routes it finds missing.
-- [ ] T952 [P] Add `apps/api/tests/arch-p01.test.ts`, which fails if `apps/api/src/routes/content-api.ts` imports `@peggy/db`, `drizzle-orm` or `pg` (P-01; full dependency-cruiser tooling is a follow-up).
+- [X] T950 [P] Document the three routes in `apps/api/src/openapi.ts`: a `bearerAuth` security scheme on all three, the parameters (`filters` as a deepObject, `sort`, `pagination`, `fields`, `locale`, `populate`), the item schema, the list/single envelopes, the page/offset meta and the error envelope with all six error names. Remove the old slug-lookup entry.
+- [X] T951 [P] Add `apps/api/tests/openapi-coverage.test.ts`. It walks the Express router stack of the app from `createApp` and fails if any mounted `METHOD path` has no OpenAPI entry (FR-029, research R-16). Add entries for any existing routes it finds missing.
+- [X] T952 [P] Add `apps/api/tests/arch-p01.test.ts`, which fails if `apps/api/src/routes/content-api.ts` imports `@peggy/db`, `drizzle-orm` or `pg` (P-01; full dependency-cruiser tooling is a follow-up).
 - [ ] T953 [P] Add the scripts in `packages/auth/package.json`:
   - `seed:content-api` (`packages/auth/scripts/seed-content-api.ts`): seeds the quickstart §2 data and prints a fresh `content:read` token
   - `bench:content-api` (`packages/auth/scripts/bench-content-api.ts`): seeds 1,000 published documents and times 50 list requests, printing p50/p95

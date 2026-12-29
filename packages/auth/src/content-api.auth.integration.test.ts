@@ -41,7 +41,7 @@ describe("authenticateContentRequest (US7)", () => {
   it("rejects missing, malformed, unknown, revoked and inactive-owner tokens with one identical 401", async () => {
     const uid = await makeUser();
     const revoked = await createToken(uid, "r", ["content:read"]);
-    await revokeToken(revoked.id, uid);
+    await revokeToken(revoked.id!, uid);
     const inactive = await createToken(await makeUser(false), "i", ["content:read"]);
     const cases = [
       undefined,

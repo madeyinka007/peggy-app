@@ -19,7 +19,7 @@ export async function createTestToken(
   );
   const userId = rows[0]!.id;
   const row = await createToken(userId, "test", opts.scopes ?? ["content:read"], opts.prefix ?? "pk_");
-  return { token: row.token, id: row.id, userId };
+  return { token: row.token, id: row.id!, userId };
 }
 
 export const bearer = (t: TestToken | string) => `Bearer ${typeof t === "string" ? t : t.token}`;

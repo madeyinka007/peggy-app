@@ -6,14 +6,7 @@ import { createLogger } from "@peggy/shared";
 import { CloudinaryProvider } from "@peggy/storage";
 import { initMediaService } from "./routes/media.js";
 import { parseConfig } from "@peggy/config";
-import { rbacRouter } from "./routes/rbac.js";
-import { tokensRouter } from "./routes/tokens.js";
-import { contentTypesRouter } from "./routes/content-types.js";
-import { componentsRouter } from "./routes/components.js";
-import { documentsRouter } from "./routes/documents.js";
-import { contentApiRouter } from "./routes/content-api.js";
-import { mediaRouter } from "./routes/media.js";
-import { openapiRouter } from "./openapi.js";
+import { mountApiRoutes } from "./routes/mounts.js";
 
 const config = parseConfig();
 const db = createDbClient(config.DATABASE_URL);
@@ -36,16 +29,7 @@ const app = createApp({
     return h.ok;
   },
   rateLimitStore: db,
-  routes: (app) => {
-    app.use("/api/v1/public", contentApiRouter);
-    app.use("/api/v1", rbacRouter);
-    app.use("/api/v1", tokensRouter);
-    app.use("/api/v1", contentTypesRouter);
-    app.use("/api/v1", componentsRouter);
-    app.use("/api/v1", documentsRouter);
-    app.use("/api/v1", mediaRouter);
-    app.use("/api/v1", openapiRouter);
-  },
+  routes: mountApiRoutes,
 });
 
 const port = config.PORT;

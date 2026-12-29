@@ -1,7 +1,18 @@
 import { Router } from "express";
 
-// Minimal OpenAPI 3.0 snapshot (FR-016). Lists all routes registered in apps/api.
-const spec = {
+const contentError = { content: { "application/json": { schema: { $ref: "#/components/schemas/ContentError" } } } };
+const contentErrorResponses = {
+  "400": { description: "ValidationError (details.errors lists each problem with its path)", ...contentError },
+  "401": { description: "UnauthorizedError: missing or invalid API token", ...contentError },
+  "403": { description: "ForbiddenError: token lacks content:read", ...contentError },
+  "404": { description: "NotFoundError", ...contentError },
+  "429": { description: "RateLimitError (Retry-After header set)", ...contentError },
+  "500": { description: "InternalServerError (generic; no internals)", ...contentError },
+};
+
+// OpenAPI 3.0 snapshot (FR-016, FR-029). tests/openapi-coverage.unit.test.ts
+// fails if a mounted route is missing here.
+export const openapiSpec = {
   openapi: "3.0.3",
   info: { title: "Peggy CMS API", version: "0.2.0" },
   paths: {
@@ -25,14 +36,54 @@ const spec = {
     "/api/v1/components": { get: { summary: "List components" }, post: { summary: "Create component" } },
     "/api/v1/components/{id}": { get: { summary: "Get component" }, put: { summary: "Update component" }, delete: { summary: "Delete component" } },
     "/api/v1/components/{id}/fields": { get: { summary: "List component fields" }, post: { summary: "Create component field" } },
+    "/api/v1/components/{id}/fields/{fieldId}": { put: { summary: "Update component field" }, delete: { summary: "Delete component field" } },
+    "/api/v1/openapi.json": { get: { summary: "This OpenAPI document", responses: { "200": { description: "OpenAPI 3.0 JSON" } } } },
     "/api/v1/documents": { get: { summary: "List documents" }, post: { summary: "Create document" } },
     "/api/v1/documents/{id}": { get: { summary: "Get document" }, put: { summary: "Update document" }, delete: { summary: "Delete document" } },
     "/api/v1/documents/{id}/versions": { get: { summary: "List versions" } },
     "/api/v1/documents/{id}/restore": { post: { summary: "Restore version" } },
     "/api/v1/documents/{id}/publish": { post: { summary: "Publish document" } },
     "/api/v1/documents/{id}/unpublish": { post: { summary: "Unpublish document" } },
-    "/api/v1/public/{collectionSlug}": { get: { summary: "Public query" } },
-    "/api/v1/public/{collectionSlug}/{slug}": { get: { summary: "Public get by slug" } },
+    "/api/v1/public/{slug}": {
+      get: {
+        summary: "Content API: list a collection type, or get a single type (Strapi v5 compatible)",
+        description: "Published content only. Collection types return { data: Item[], meta: { pagination } }; single types return { data: Item, meta }. Requires a Bearer API token with content:read; rate limited to 100 requests/min/IP.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { $ref: "#/components/parameters/ContentSlug" },
+          { $ref: "#/components/parameters/Filters" },
+          { $ref: "#/components/parameters/Sort" },
+          { $ref: "#/components/parameters/Pagination" },
+          { $ref: "#/components/parameters/Fields" },
+          { $ref: "#/components/parameters/Locale" },
+          { $ref: "#/components/parameters/Populate" },
+        ],
+        responses: {
+          "200": {
+            description: "Items (collection) or one item (single type)",
+            content: { "application/json": { schema: { oneOf: [{ $ref: "#/components/schemas/ContentList" }, { $ref: "#/components/schemas/ContentSingle" }] } } },
+          },
+          ...contentErrorResponses,
+        },
+      },
+    },
+    "/api/v1/public/{slug}/{documentId}": {
+      get: {
+        summary: "Content API: get one published document of a collection type by documentId",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { $ref: "#/components/parameters/ContentSlug" },
+          { name: "documentId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+          { $ref: "#/components/parameters/Fields" },
+          { $ref: "#/components/parameters/Locale" },
+          { $ref: "#/components/parameters/Populate" },
+        ],
+        responses: {
+          "200": { description: "One item", content: { "application/json": { schema: { $ref: "#/components/schemas/ContentSingle" } } } },
+          ...contentErrorResponses,
+        },
+      },
+    },
     "/api/v1/locales": { get: { summary: "List locales" }, post: { summary: "Create locale" } },
     "/api/v1/media": {
       get: {
@@ -134,9 +185,84 @@ const spec = {
       },
     },
   },
+  components: {
+    securitySchemes: {
+      bearerAuth: { type: "http", scheme: "bearer", description: "API token: pk_… or sk_… followed by 64 hex chars" },
+    },
+    parameters: {
+      ContentSlug: { name: "slug", in: "path", required: true, schema: { type: "string" }, description: "Content type collection slug" },
+      Filters: {
+        name: "filters", in: "query", required: false, style: "deepObject", explode: true,
+        schema: { type: "object", additionalProperties: true },
+        description: "Strapi filters, e.g. filters[title][$containsi]=hello. Operators: $eq $eqi $ne $nei $lt $lte $gt $gte $in $notIn $contains $notContains $containsi $notContainsi $startsWith $startsWithi $endsWith $endsWithi $null $notNull $between; logical $and $or $not. Max depth 5, 50 conditions, 100 $in values.",
+      },
+      Sort: { name: "sort", in: "query", required: false, schema: { oneOf: [{ type: "string" }, { type: "array", items: { type: "string" } }] }, description: "field[:asc|desc], comma list or sort[0]=…; up to 5 keys" },
+      Pagination: {
+        name: "pagination", in: "query", required: false, style: "deepObject", explode: true,
+        schema: { type: "object", properties: { page: { type: "integer", minimum: 1 }, pageSize: { type: "integer", minimum: 1 }, start: { type: "integer", minimum: 0 }, limit: { type: "integer", minimum: 1 }, withCount: { type: "boolean" } } },
+        description: "page/pageSize or start/limit (not both). Default pageSize 25; max CONTENT_API_MAX_PAGE_SIZE (100).",
+      },
+      Fields: { name: "fields", in: "query", required: false, schema: { oneOf: [{ type: "string" }, { type: "array", items: { type: "string" } }] }, description: "Fields to return; id and documentId always included" },
+      Locale: { name: "locale", in: "query", required: false, schema: { type: "string" }, description: "Active locale code; defaults to the default locale" },
+      Populate: { name: "populate", in: "query", required: false, schema: {}, description: "Accepted but not expanded yet; adds meta.notices" },
+    },
+    schemas: {
+      ContentItem: {
+        type: "object",
+        required: ["id", "documentId", "createdAt", "updatedAt", "publishedAt", "locale"],
+        additionalProperties: true,
+        properties: {
+          id: { type: "string", format: "uuid" },
+          documentId: { type: "string", format: "uuid" },
+          createdAt: { type: "string", format: "date-time" },
+          updatedAt: { type: "string", format: "date-time" },
+          publishedAt: { type: "string", format: "date-time" },
+          locale: { type: "string" },
+        },
+      },
+      ContentList: {
+        type: "object",
+        properties: {
+          data: { type: "array", items: { $ref: "#/components/schemas/ContentItem" } },
+          meta: {
+            type: "object",
+            properties: {
+              pagination: {
+                type: "object",
+                properties: { page: { type: "integer" }, pageSize: { type: "integer" }, pageCount: { type: "integer" }, start: { type: "integer" }, limit: { type: "integer" }, total: { type: "integer" } },
+              },
+              notices: { type: "array", items: { type: "string" } },
+            },
+          },
+        },
+      },
+      ContentSingle: {
+        type: "object",
+        properties: {
+          data: { $ref: "#/components/schemas/ContentItem" },
+          meta: { type: "object", properties: { notices: { type: "array", items: { type: "string" } } } },
+        },
+      },
+      ContentError: {
+        type: "object",
+        properties: {
+          data: { nullable: true, enum: [null] },
+          error: {
+            type: "object",
+            properties: {
+              status: { type: "integer" },
+              name: { type: "string", enum: ["ValidationError", "UnauthorizedError", "ForbiddenError", "NotFoundError", "RateLimitError", "InternalServerError"] },
+              message: { type: "string" },
+              details: { type: "object", properties: { errors: { type: "array", items: { type: "object", properties: { path: { type: "array", items: { type: "string" } }, message: { type: "string" } } } } } },
+            },
+          },
+        },
+      },
+    },
+  },
 };
 
 export const openapiRouter: Router = Router();
 openapiRouter.get("/openapi.json", (_req, res) => {
-  res.json(spec);
+  res.json(openapiSpec);
 });
