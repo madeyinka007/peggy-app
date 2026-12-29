@@ -30,6 +30,8 @@
     "@types/qs": "6.9.17",
     "vitest": "4.1.12",
     "supertest": "7.0.0",
-    "@types/supertest": "6.0.2"
+    "@types/supertest": "6.0.2",
+    "pg": "8.13.1",
+    "@types/pg": "8.11.10"
   }
 }

@@ -54,31 +54,31 @@
 
 ## Phase 2: Foundational (blocks every user story)
 
-- [ ] T909 Create migration `packages/db/drizzle/0008_content_query_fns.sql` with `peggy_try_timestamptz(text) RETURNS timestamptz` and `peggy_try_time(text) RETURNS time`. Both are `LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE` and return NULL on cast failure (`EXCEPTION WHEN others THEN RETURN NULL`). Add its entry to `packages/db/drizzle/meta/_journal.json` and copy `meta/0007_snapshot.json` to `meta/0008_snapshot.json` with a new id and `prevId` (no table changes). Apply it to the dev and test databases (data-model.md, "Migration 0008").
-- [ ] T910 [P] Define the domain types in `packages/domain/src/content-query/types.ts` exactly as in data-model.md:
+- [X] T909 Create migration `packages/db/drizzle/0008_content_query_fns.sql` with `peggy_try_timestamptz(text) RETURNS timestamptz` and `peggy_try_time(text) RETURNS time`. Both are `LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE` and return NULL on cast failure (`EXCEPTION WHEN others THEN RETURN NULL`). Add its entry to `packages/db/drizzle/meta/_journal.json` and copy `meta/0007_snapshot.json` to `meta/0008_snapshot.json` with a new id and `prevId` (no table changes). Apply it to the dev and test databases (data-model.md, "Migration 0008").
+- [X] T910 [P] Define the domain types in `packages/domain/src/content-query/types.ts` exactly as in data-model.md:
   - `SchemaDescriptor`, with `limits: { maxPageSize; maxDepth: 5; maxConditions: 50; maxSortKeys: 5; maxInValues: 100 }` and `locales: { codes; default }`
   - `ContentQuery`, `FilterNode` (`and`/`or`/`not`/`leaf`), `FieldRef` (`content` | `system`) and `SortKey`
   - `ValidationIssue { path: string[]; message }`
   - `ContentApiError` with `status: 400|401|403|404|429|500` and `name: "ValidationError"|"UnauthorizedError"|"ForbiddenError"|"NotFoundError"|"RateLimitError"|"InternalServerError"`, as a class with helpers `validationError(issues)`, `unauthorized()` (fixed message `"Missing or invalid API token"`), `forbidden(message)` and `notFound(message)`
-- [ ] T911 [P] Define the system-field table in `packages/domain/src/content-query/system-fields.ts`:
+- [X] T911 [P] Define the system-field table in `packages/domain/src/content-query/system-fields.ts`:
   - `id` (uuid), `documentId` (uuid), `createdAt`, `updatedAt` and `publishedAt` (datetime), `locale` (text), per research R-06
   - each entry flags filterable, sortable and selectable
   - `id` is selectable only and always included; `documentId` filters accept only `$eq`, `$ne`, `$in`, `$notIn` and `$null`
-- [ ] T912 Create `packages/domain/src/content-query/index.ts`, exporting the types, system fields and a stubbed `parseContentQuery(raw: unknown, schema: SchemaDescriptor, opts: { route: "list" | "detail" }): ContentQuery` that throws `ContentApiError`. Export it from `packages/domain/src/index.ts`, and add `@peggy/domain` as a dependency of `packages/auth` and `apps/api`.
-- [ ] T913 Create a service skeleton in `packages/auth/src/content-api.ts`:
+- [X] T912 Create `packages/domain/src/content-query/index.ts`, exporting the types, system fields and a stubbed `parseContentQuery(raw: unknown, schema: SchemaDescriptor, opts: { route: "list" | "detail" }): ContentQuery` that throws `ContentApiError`. Export it from `packages/domain/src/index.ts`, and add `@peggy/domain` as a dependency of `packages/auth` and `apps/api`.
+- [X] T913 Create a service skeleton in `packages/auth/src/content-api.ts`:
   - `initContentApi(db)` stores the injected Drizzle db and never uses `getDb()` (research R-03)
   - `resolveSchema(slug)` loads the content type by `collectionSlug`, **every** `content_fields` row of that type (the "active schema", per spec Edge Cases and data-model.md), and the active locales, and returns `SchemaDescriptor | null`
   - `toItem(row, fields?)` maps a joined row to `{ id, documentId, ...data, createdAt, updatedAt, publishedAt, locale }`, dropping `data` keys with no matching field row
   - export it from `packages/auth/src/index.ts`
-- [ ] T914 [P] Create the published-rows base query in `packages/auth/src/content-query-sql.ts`: `publishedBase(db, contentTypeId, locale)` joins `documents` ⋈ `document_locales` (`published_version_id IS NOT NULL`, `locale = $locale`) ⋈ `document_versions` (published version) with `documents.deleted_at IS NULL`. Every list, detail and single query MUST build on it (FR-024).
-- [ ] T915 Create the router `apps/api/src/routes/content-api.ts`:
+- [X] T914 [P] Create the published-rows base query in `packages/auth/src/content-query-sql.ts`: `publishedBase(db, contentTypeId, locale)` joins `documents` ⋈ `document_locales` (`published_version_id IS NOT NULL`, `locale = $locale`) ⋈ `document_versions` (published version) with `documents.deleted_at IS NULL`. Every list, detail and single query MUST build on it (FR-024).
+- [X] T915 Create the router `apps/api/src/routes/content-api.ts`:
   - placeholder token middleware that rejects everything with 401 until US7 implements it (fail closed)
   - parse the raw query string from `req.originalUrl` with `qs.parse(raw, { depth: 10, arrayLimit: 100, parameterLimit: 1000, allowPrototypes: false })` and never read `req.query` (research R-01)
   - Strapi error middleware: a `ContentApiError` becomes `{ data: null, error: { status, name, message, details } }`; anything else is logged server-side with the request id, message and stack, and returned as a 500 `{ data: null, error: { status: 500, name: "InternalServerError", message: "Internal Server Error", details: {} } }` (FR-026, FR-027)
   - an unknown slug returns 404 `NotFoundError`
   - MUST NOT import `@peggy/db` (P-01)
-- [ ] T916 Wire up the router. Call `initContentApi(db.db)` and mount `contentApiRouter` at `/api/v1/public` in both `apps/api/src/server.ts` and `apps/api/src/lambda.ts`. Remove `publicDocumentsRouter` and both public handlers, including slug lookup, from `apps/api/src/routes/documents.ts` (FR-025), and remove that router's `/public/` auth bypass.
-- [ ] T917 Delete `packages/auth/src/query-engine.ts` and its exports. Retarget `packages/auth/src/documents-draft-leak.test.ts` and `packages/auth/src/documents-status.smoke.ts` to the new service's list function, stubbed until US1. The draft-only → 0 rows and published → 1 row assertions stay.
+- [X] T916 Wire up the router. Call `initContentApi(db.db)` and mount `contentApiRouter` at `/api/v1/public` in both `apps/api/src/server.ts` and `apps/api/src/lambda.ts`. Remove `publicDocumentsRouter` and both public handlers, including slug lookup, from `apps/api/src/routes/documents.ts` (FR-025), and remove that router's `/public/` auth bypass.
+- [X] T917 Delete `packages/auth/src/query-engine.ts` and its exports. Retarget `packages/auth/src/documents-draft-leak.test.ts` and `packages/auth/src/documents-status.smoke.ts` to the new service's list function, stubbed until US1. The draft-only → 0 rows and published → 1 row assertions stay.
 
 **Checkpoint**: the API boots, `/api/v1/public/*` goes through the new router and returns 401 for every request (fail closed), and everything type-checks.
 
@@ -94,27 +94,27 @@ This phase comes first because every later story's HTTP tests depend on the gate
 
 ### Tests (write first, must fail)
 
-- [ ] T918 [P] [US7] Integration tests in `packages/auth/src/content-api.auth.integration.test.ts` for `authenticateContentRequest(header)`:
+- [X] T918 [P] [US7] Integration tests in `packages/auth/src/content-api.auth.integration.test.ts` for `authenticateContentRequest(header)`:
   - missing header, `Token x`, `Bearer nope`, a well-formed unknown token, a revoked token and a token whose owner has `is_active=false` → one identical `UnauthorizedError`
   - a valid token with `scopes=[]` → `ForbiddenError`
   - valid `pk_` and `sk_` tokens with `content:read` → principal `{ tokenId, userId, prefix, scopes }`
   - `last_used_at` is updated after success
-- [ ] T919 [P] [US7] HTTP tests in `apps/api/tests/content-api.access.integration.test.ts`, using `buildTestApp`:
+- [X] T919 [P] [US7] HTTP tests in `apps/api/tests/content-api.access.integration.test.ts`, using `buildTestApp`:
   - each case above returns 401/403/200 with the Strapi envelope, and the 401 body is byte-identical across all 401 cases
   - a session cookie alone → 401
   - with `buildTestApp({ publicRateLimit: { limit: 3, windowMs: 60000 } })`, the 4th request is 429 `RateLimitError` with a `Retry-After` header, including when the request has no token (limit checked first)
-- [ ] T920 [P] [US7] Add a test helper `apps/api/tests/helpers/token.ts`, `createTestToken({ scopes = ["content:read"], prefix = "pk_" })`, which seeds a user and a token through the existing `createToken` in `packages/auth/src/tokens.ts` against `peggy_test` and returns the plaintext. Every later HTTP test uses it.
+- [X] T920 [P] [US7] Add a test helper `apps/api/tests/helpers/token.ts`, `createTestToken({ scopes = ["content:read"], prefix = "pk_" })`, which seeds a user and a token through the existing `createToken` in `packages/auth/src/tokens.ts` against `peggy_test` and returns the plaintext. Every later HTTP test uses it.
 
 ### Implementation
 
-- [ ] T921 [US7] Implement `authenticateContentRequest(authorization?: string)` in `packages/auth/src/content-api.ts`, per research R-14:
+- [X] T921 [US7] Implement `authenticateContentRequest(authorization?: string)` in `packages/auth/src/content-api.ts`, per research R-14:
   - header must match `^Bearer (pk_|sk_)[0-9a-f]{64}$`
   - one query on the injected db joins `api_tokens` and `user` on `hashed_token = sha256(token)` (reuse `hashToken` from `tokens.ts`), with `revoked_at IS NULL` and `user.is_active = true`; no row → `unauthorized()`
   - `content:read` ∉ `scopes` → `forbidden("Token lacks content:read scope")`
   - fire-and-forget `UPDATE api_tokens SET last_used_at = now()`, logged on failure
   - returns a `ContentApiPrincipal`
-- [ ] T922 [US7] Replace the placeholder middleware in `apps/api/src/routes/content-api.ts` with one that calls `authenticateContentRequest(req.headers.authorization)` before query parsing and stores the principal on `res.locals`. Session cookies are never consulted.
-- [ ] T923 [US7] Add the public limiter in `packages/http/src/app.ts`:
+- [X] T922 [US7] Replace the placeholder middleware in `apps/api/src/routes/content-api.ts` with one that calls `authenticateContentRequest(req.headers.authorization)` before query parsing and stores the principal on `res.locals`. Session cookies are never consulted.
+- [X] T923 [US7] Add the public limiter in `packages/http/src/app.ts`:
   - new `CreateAppOptions.publicRateLimit?: { limit: number; windowMs: number }`, default `{ limit: 100, windowMs: 60_000 }` (constitution `lambda` preset)
   - `app.use("/api/v1/public", …)`, registered before routes, keyed `public:<ip>`, through the existing `checkRateLimit(store, …)` (Postgres counters, never memory)
   - over the limit: 429 `{ data: null, error: { status: 429, name: "RateLimitError", message: "Too many requests", details: {} } }` with `Retry-After` set to the seconds left in the window

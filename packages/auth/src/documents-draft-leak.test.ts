@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import pg from "pg";
 import { createDocument } from "./documents.js";
 import { publishDocument } from "./publishing.js";
-import { queryPublished } from "./query-engine.js";
+import { queryList } from "./test-support/content-api.js";
 import { createContentType, createField } from "./index.js";
 
 function mustEnv(name: string): string {
@@ -52,7 +52,7 @@ describe("draft-leak prevention (T082)", () => {
 
     await createDocument({ contentTypeId: ct.id, locale: "en", data: { title: "Draft only", slug: "draft-only" } });
 
-    const result = await queryPublished(ct.id, { locale: "en" });
+    const result = await queryList("posts", { locale: "en" });
     expect(result.data.length).toBe(0);
     expect(result.meta.pagination.total).toBe(0);
   });
@@ -70,7 +70,7 @@ describe("draft-leak prevention (T082)", () => {
     const doc = await createDocument({ contentTypeId: ct.id, locale: "en", data: { title: "Live", slug: "live" } });
     await publishDocument((doc as { id: string }).id, "en");
 
-    const result = await queryPublished(ct.id, { locale: "en" });
+    const result = await queryList("posts", { locale: "en" });
     expect(result.data.length).toBe(1);
     expect(result.meta.pagination.total).toBe(1);
   });

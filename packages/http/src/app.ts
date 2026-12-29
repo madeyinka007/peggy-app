@@ -11,6 +11,16 @@ export interface CreateAppOptions {
   routes?: (app: Express) => void;
   /** Postgres-backed store for rate-limit counters (Constitution VI). */
   rateLimitStore?: DbClient;
+  /**
+   * Public content API limit (Constitution VI `lambda` preset: 100 req/min/IP).
+   * Applied to /api/v1/public before routing, so it runs before token checks.
+   */
+  publicRateLimit?: { limit: number; windowMs: number };
+}
+
+/** Strapi-shaped 429 for the content API (contracts/content-api.md). */
+function publicRateLimitedBody() {
+  return { data: null, error: { status: 429, name: "RateLimitError", message: "Too many requests", details: {} } };
 }
 
 /** Shared 413 body pointing direct-upload callers at the signed flow (FR-003). */
@@ -77,6 +87,28 @@ export function createApp(opts: CreateAppOptions = {}): Express {
       },
       (err) => {
         log.error("rate-limit check failed", { error: err instanceof Error ? err.message : String(err) });
+        next();
+      },
+    );
+  });
+
+  // Public content API rate limit (Constitution VI, FR-032). Counters live in
+  // Postgres; with no store (local dev without DB) the limiter is skipped
+  // rather than falling back to process memory. Fails open on store errors,
+  // like the auth limiter, and logs them.
+  const publicLimit = opts.publicRateLimit ?? { limit: 100, windowMs: 60_000 };
+  app.use("/api/v1/public", (req, res, next) => {
+    const store = opts.rateLimitStore;
+    if (!store) return next();
+    const ip = req.ip || req.socket?.remoteAddress || "unknown";
+    void checkRateLimit(store, `public:${ip}`, publicLimit.limit, publicLimit.windowMs).then(
+      (r) => {
+        if (r.allowed) return next();
+        res.setHeader("Retry-After", String(r.retryAfterSecs));
+        res.status(429).json(publicRateLimitedBody());
+      },
+      (err) => {
+        log.error("public rate-limit check failed", { error: err instanceof Error ? err.message : String(err) });
         next();
       },
     );

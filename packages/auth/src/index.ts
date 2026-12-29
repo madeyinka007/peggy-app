@@ -9,4 +9,5 @@ export * from "./components.js";
 export * from "./documents.js";
 export * from "./publishing.js";
 export * from "./versions.js";
-export * from "./query-engine.js";
+export * from "./content-api.js";
+export * from "./content-query-sql.js";

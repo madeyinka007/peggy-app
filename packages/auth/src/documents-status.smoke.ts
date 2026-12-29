@@ -2,8 +2,9 @@
 import pg from "pg";
 import {
   createContentType, createField, createDocument, getDocument,
-  updateDocument, deleteDocument, publishDocument, queryPublished,
+  updateDocument, deleteDocument, publishDocument,
 } from "./index.js";
+import { queryList } from "./test-support/content-api.js";
 
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://peggy:peggy@localhost:5432/peggy_test";
 
@@ -40,7 +41,7 @@ async function main() {
   {
     const ct = await seed();
     await createDocument({ contentTypeId: ct.id, locale: "en", data: { title: "Draft", slug: "draft-only" } });
-    const r = await queryPublished(ct.id, { locale: "en" });
+    const r = await queryList("posts", { locale: "en" });
     check("T082 draft-only returns 0 rows", r.data.length === 0 && r.meta.pagination.total === 0);
   }
   // T082 published visible
@@ -49,7 +50,7 @@ async function main() {
     const ct = await seed();
     const doc = await createDocument({ contentTypeId: ct.id, locale: "en", data: { title: "Live", slug: "live" } }) as { id: string };
     await publishDocument(doc.id, "en");
-    const r = await queryPublished(ct.id, { locale: "en" });
+    const r = await queryList("posts", { locale: "en" });
     check("T082 published visible", r.data.length === 1 && r.meta.pagination.total === 1);
   }
   // T081 create 201-equivalent

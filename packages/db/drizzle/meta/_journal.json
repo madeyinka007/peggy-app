@@ -57,6 +57,13 @@
       "when": 1793852578934,
       "tag": "0007_media_usage_integrity",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798560000000,
+      "tag": "0008_content_query_fns",
+      "breakpoints": true
     }
   ]
 }

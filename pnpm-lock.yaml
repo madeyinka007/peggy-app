@@ -104,12 +104,18 @@ importers:
       '@types/express':
         specifier: 5.0.0
         version: 5.0.0
+      '@types/pg':
+        specifier: 8.11.10
+        version: 8.11.10
       '@types/qs':
         specifier: 6.9.17
         version: 6.9.17
       '@types/supertest':
         specifier: 6.0.2
         version: 6.0.2
+      pg:
+        specifier: 8.13.1
+        version: 8.13.1
       supertest:
         specifier: 7.0.0
         version: 7.0.0
@@ -259,10 +265,6 @@ packages:
 
   '@babel/helper-validator-identifier@7.29.20':
     resolution: {integrity: sha512-k1kpe/n+l8pQW3pgxjRZQbnesfk1DSQpVV7pQ98VEe0EtK4LD79cFg576z6epzA/5WsKv5Gm866TD2tkH2+kvA==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/helper-validator-identifier@7.29.7':
-    resolution: {integrity: sha512-qehxGkRj55h/ff8EMaJ+cYhyaKlHIxqYDn682wQD7RNp9UujOQsHog2uS0r2vzr4pW+sXf90NeeayjcNaX3fFg==}
     engines: {node: '>=6.9.0'}
 
   '@babel/parser@7.29.21':
@@ -3206,15 +3208,13 @@ snapshots:
 
   '@babel/code-frame@7.29.7':
     dependencies:
-      '@babel/helper-validator-identifier': 7.29.7
+      '@babel/helper-validator-identifier': 7.29.20
       js-tokens: 4.0.0
       picocolors: 1.1.1
 
   '@babel/helper-string-parser@7.29.20': {}
 
   '@babel/helper-validator-identifier@7.29.20': {}
-
-  '@babel/helper-validator-identifier@7.29.7': {}
 
   '@babel/parser@7.29.21':
     dependencies:

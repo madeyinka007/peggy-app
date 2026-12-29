@@ -3,17 +3,14 @@ import {
   createDocument, getDocument, listDocuments, updateDocument, deleteDocument,
   publishDocument, unpublishDocument,
   getVersionHistory, restoreVersion,
-  queryPublished, getPublishedBySlug,
 } from "@peggy/auth";
 import { authenticate, requireAuth, requirePermission } from "@peggy/auth";
 
 export const documentsRouter: Router = Router();
-export const publicDocumentsRouter: Router = Router();
 
-// Public routes (no auth)
+// All admin document routes require a session or token. The public content
+// API lives in routes/content-api.ts (Slice 9).
 documentsRouter.use(async (req, res, next) => {
-  // Public routes skip auth
-  if (req.originalUrl?.includes("/public/") || req.url?.includes("/public/") || req.path?.includes("/public/")) return next();
   const ctx = await authenticate(req as unknown as { headers?: { authorization?: string; cookie?: string } });
   if (!requireAuth(ctx)) return res.status(401).json({ error: "Unauthorized" });
   (req as { auth?: unknown }).auth = ctx;
@@ -111,63 +108,6 @@ documentsRouter.post("/documents/:id/unpublish", async (req, res) => {
     res.json(result);
   } catch (e) {
     res.status(400).json({ error: String(e) });
-  }
-});
-
-// Public API (no auth)
-publicDocumentsRouter.get("/:collectionSlug", async (req, res) => {
-  try {
-    // Look up content type by collection slug
-    const { contentTypes } = await import("@peggy/db");
-    const { createDbClient } = await import("@peggy/db");
-    const { parseConfig } = await import("@peggy/config");
-    const config = parseConfig();
-    const db = createDbClient(config.DATABASE_URL);
-    const { eq } = await import("drizzle-orm");
-    const dbInstance = db.db as { select: (...args: unknown[]) => { from: (t: unknown) => { where: (c: unknown) => Promise<unknown[]> } } };
-    const ctRows = (await dbInstance.select().from(contentTypes).where(eq(contentTypes.collectionSlug, req.params.collectionSlug))) as { id: string }[];
-    const ct = ctRows[0];
-    if (!ct) return res.status(404).json({ error: "Content type not found" });
-    const qp: { locale?: string; page: number; pageSize: number; filters?: Record<string, unknown>; sort?: string } = {
-      page: req.query.page ? Number(req.query.page) : 1,
-      pageSize: req.query.pageSize ? Number(req.query.pageSize) : 25,
-    };
-    if (req.query.locale) qp.locale = req.query.locale as string;
-    if (req.query.filters) {
-      const raw = req.query.filters;
-      if (typeof raw === "string") {
-        try { qp.filters = JSON.parse(raw) as Record<string, unknown>; } catch { qp.filters = { title: raw } as Record<string, unknown>; }
-      } else {
-        qp.filters = raw as Record<string, unknown>;
-      }
-    }
-    if (req.query.sort) qp.sort = req.query.sort as string;
-    if (req.query["pagination[page]"]) qp.page = Number(req.query["pagination[page]"]);
-    if (req.query["pagination[pageSize]"]) qp.pageSize = Number(req.query["pagination[pageSize]"]);
-    const result = await queryPublished(ct.id, qp);
-    res.json(result);
-  } catch (e) {
-    res.status(500).json({ error: String(e) });
-  }
-});
-
-publicDocumentsRouter.get("/:collectionSlug/:slug", async (req, res) => {
-  try {
-    const { contentTypes } = await import("@peggy/db");
-    const { createDbClient } = await import("@peggy/db");
-    const { parseConfig } = await import("@peggy/config");
-    const config = parseConfig();
-    const db = createDbClient(config.DATABASE_URL);
-    const { eq } = await import("drizzle-orm");
-    const dbInstance = db.db as { select: (...args: unknown[]) => { from: (t: unknown) => { where: (c: unknown) => Promise<unknown[]> } } };
-    const ctRows = (await dbInstance.select().from(contentTypes).where(eq(contentTypes.collectionSlug, req.params.collectionSlug))) as { id: string }[];
-    const ct = ctRows[0];
-    if (!ct) return res.status(404).json({ error: "Content type not found" });
-    const result = await getPublishedBySlug(ct.id, req.params.slug, req.query.locale as string);
-    if (!result) return res.status(404).json({ error: "Not found" });
-    res.json(result);
-  } catch (e) {
-    res.status(500).json({ error: String(e) });
   }
 });
 

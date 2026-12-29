@@ -5,10 +5,21 @@
     "rootDir": "src",
     "composite": true
   },
-  "include": ["src"],
+  "include": [
+    "src"
+  ],
   "references": [
-    { "path": "../db" },
-    { "path": "../shared" },
-    { "path": "../config" }
+    {
+      "path": "../db"
+    },
+    {
+      "path": "../shared"
+    },
+    {
+      "path": "../config"
+    },
+    {
+      "path": "../domain"
+    }
   ]
 }
