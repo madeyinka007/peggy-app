@@ -264,7 +264,7 @@ This phase comes first because every later story's HTTP tests depend on the gate
 
 - [X] T947 [P] [US6] HTTP draft-leak fixture in `apps/api/tests/content-api.draft-leak.integration.test.ts`: with a valid `content:read` token, draft-only content → 0 rows on the list route and 404 on the detail and single routes, under filters, sort and `fields` (SC-906, constitution §VI)
 - [X] T948 [US6] Confirm the coverage gate: `pnpm --filter @peggy/domain test` reports ≥ 80% branches on `src/content-query/**`. Add cases if it's short; lowering the threshold isn't an option.
-- [ ] T949 [US6] Push the branch and verify CI:
+- [X] T949 [US6] Push the branch and verify CI:
   - the `test` job passes with no DB
   - the `integration` job's log shows the auth and api draft-leak suites ran
   - a deliberately broken draft-leak assertion fails the job; revert it afterwards

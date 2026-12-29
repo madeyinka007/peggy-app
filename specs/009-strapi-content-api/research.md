@@ -186,6 +186,13 @@ Run against the dev API (`pnpm --filter @peggy/api dev`, DB `peggy_slice6`) afte
 
 **§5 performance: pass.** `bench:content-api` on `peggy_test` covers 1,000 published docs, 5 query shapes and 50 timed runs after 5 warm-ups, measured in-process without HTTP: **p50 9.1 ms, p95 15.5 ms, max 16.3 ms**, against the SC-908 target of < 300 ms. No index is needed at this scale.
 
+**CI (T949).** This is the first green `unit` and `integration` run in the repo's history: https://github.com/madeyinka007/peggy-app/actions/runs/52624771122 (`workflow_dispatch` on `009-strapi-content-api`).
+- `unit` passes with no DB.
+- The `integration` log shows `documents-draft-leak.test.ts`, `draft-leak.fixture.test.ts` and `content-api.draft-leak.integration.test.ts` running and passing.
+- Gate proof: a deliberately broken draft-leak assertion on a throwaway branch failed `integration`, while `unit` still passed (https://github.com/madeyinka007/peggy-app/actions/runs/52625171078). The branch was deleted afterwards.
+- Fixes needed for fresh checkouts: root `@types/node`, `@peggy/shared` declared in `@peggy/storage`, and `NEXT_PUBLIC_API_URL` set for the `unit` job.
+- Still red, and predating this slice: `lint-typecheck-boundaries` (`typescript-eslint` is not installed, so `eslint.config.mjs` can't load) and `audit` (`next@15.1.0` has a critical advisory, React flight RCE, patched in ≥ 15.1.9; it reaches the admin app directly and through `better-auth`).
+
 ### Follow-ups found during implementation (not fixed in this slice)
 
 - **Pool per call.** `getDb()` in `documents.ts`, `content-types.ts`, `components.ts` and `fields.ts` creates a new `pg` pool on every call and never closes it. Seeding 1,000 documents through `createDocument` + `publishDocument` exhausts `max_connections` (100). The bench seeds with set-based SQL for that reason. Fix: inject one client at boot, as `initContentApi` does.
