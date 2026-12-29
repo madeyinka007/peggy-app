@@ -146,8 +146,9 @@ function iso(d: Date | null): string | null {
 export function toItem(row: Row, schema: SchemaDescriptor, fields: string[] | null = null): ContentItem {
   const data = (row.data && typeof row.data === "object" ? row.data : {}) as Record<string, unknown>;
   const full: ContentItem = { id: row.id, documentId: row.documentId };
-  for (const key of Object.keys(data)) {
-    if (Object.prototype.hasOwnProperty.call(schema.fields, key)) full[key] = data[key];
+  // Schema field order (sortOrder), not JSONB storage order.
+  for (const key of Object.keys(schema.fields)) {
+    if (Object.prototype.hasOwnProperty.call(data, key)) full[key] = data[key];
   }
   full.createdAt = iso(row.createdAt);
   full.updatedAt = iso(row.updatedAt);

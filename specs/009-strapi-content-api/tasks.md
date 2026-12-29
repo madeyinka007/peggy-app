@@ -134,8 +134,8 @@ This phase comes first because every later story's HTTP tests depend on the gate
 
 ### Tests (write first, must fail)
 
-- [ ] T924 [P] [US1] Unit tests in `packages/domain/tests/content-query/operators.test.ts`: one case per operator × allowed type showing the coerced `TypedValue`, and one rejection per disallowed type (`$gt` on boolean, `$contains` on number, any operator on relation/media/component/dynamiczone/json → 400 "not filterable")
-- [ ] T925 [P] [US1] Unit tests in `packages/domain/tests/content-query/parse-filters.test.ts`:
+- [X] T924 [P] [US1] Unit tests in `packages/domain/tests/content-query/operators.test.ts`: one case per operator × allowed type showing the coerced `TypedValue`, and one rejection per disallowed type (`$gt` on boolean, `$contains` on number, any operator on relation/media/component/dynamiczone/json → 400 "not filterable")
+- [X] T925 [P] [US1] Unit tests in `packages/domain/tests/content-query/parse-filters.test.ts`:
   - a bare value means `$eq`; a bare array means `$in`
   - nested `$and`/`$or`/`$not`
   - depth 6 → 400; 51 conditions → 400; `$in` with 101 values → 400
@@ -143,7 +143,7 @@ This phase comes first because every later story's HTTP tests depend on the gate
   - `documentId` must be a UUID and allows only its five operators
   - a key with no field row → 400
   - each `ValidationIssue.path` points at the offending key
-- [ ] T926 [P] [US1] Integration tests in `packages/auth/src/content-api.filters.integration.test.ts`. Seed a type with `title` (text), `views` (number), `featured` (boolean), `releasedOn` (date) and `slug` (uid), with 6+ published documents, 2 draft-only ones, and one published document holding a stray `data` key with no field row. Assert:
+- [X] T926 [P] [US1] Integration tests in `packages/auth/src/content-api.filters.integration.test.ts`. Seed a type with `title` (text), `views` (number), `featured` (boolean), `releasedOn` (date) and `slug` (uid), with 6+ published documents, 2 draft-only ones, and one published document holding a stray `data` key with no field row. Assert:
   - each of the 21 operators
   - `views $gt 9` matches 10 but not 9 (numeric)
   - `$between` is inclusive on dates
@@ -155,23 +155,23 @@ This phase comes first because every later story's HTTP tests depend on the gate
 
 ### Implementation
 
-- [ ] T927 [P] [US1] Implement the operator table in `packages/domain/src/content-query/operators.ts`. Per operator: allowed registry types, arity (scalar, array, exactly-2 array, boolean), and coercion per type:
+- [X] T927 [P] [US1] Implement the operator table in `packages/domain/src/content-query/operators.ts`. Per operator: allowed registry types, arity (scalar, array, exactly-2 array, boolean), and coercion per type:
   - number: finite `Number`, else 400
   - boolean: `true|false|1|0`
   - date/datetime/time: valid ISO string, else 400
   - text-like: string
 
   Semantics follow research R-05 and FR-005, including the `$ne` and `$not` differences.
-- [ ] T928 [US1] Implement `parseFilters` in `packages/domain/src/content-query/parse-filters.ts`. It turns the qs-parsed `filters` object into a `FilterNode`, resolves each key as a content field, system field or operator, else returns 400 with a path (FR-003), and enforces `maxDepth: 5`, `maxConditions: 50` and `maxInValues: 100` (FR-004). Depends on T927.
-- [ ] T929 [US1] Implement the filter emitter in `packages/auth/src/content-query-sql.ts`:
+- [X] T928 [US1] Implement `parseFilters` in `packages/domain/src/content-query/parse-filters.ts`. It turns the qs-parsed `filters` object into a `FilterNode`, resolves each key as a content field, system field or operator, else returns 400 with a path (FR-003), and enforces `maxDepth: 5`, `maxConditions: 50` and `maxInValues: 100` (FR-004). Depends on T927.
+- [X] T929 [US1] Implement the filter emitter in `packages/auth/src/content-query-sql.ts`:
   - typed extracts per research R-04, with the field name a bound parameter: number and boolean guarded by `jsonb_typeof`; dates via `peggy_try_timestamptz`/`peggy_try_time`; text via `->>`
   - escaped LIKE with `ESCAPE '\'`
   - `$ne`/`$nei` as `IS DISTINCT FROM`; `$null` as the key absent or JSON null
   - leaves wrapped in `COALESCE(pred, false)`
   - `$in: []` → `FALSE`, `$notIn: []` → `TRUE`
   - system fields mapped to their columns
-- [ ] T930 [US1] Implement `list(slug, query)` in `packages/auth/src/content-api.ts`: `publishedBase` plus the filter clause, a default page of 25 and `createdAt` order (until US3), mapped with `toItem`, returning `{ data, meta: { pagination: { page, pageSize, pageCount, total } } }`. Depends on T913, T914, T929.
-- [ ] T931 [US1] Wire `GET /:slug` for collection types in `apps/api/src/routes/content-api.ts`: `resolveSchema`, then `parseContentQuery` (filters only for now), then `list`. Unblock the T917 draft-leak test. Run T924–T926 to green.
+- [X] T930 [US1] Implement `list(slug, query)` in `packages/auth/src/content-api.ts`: `publishedBase` plus the filter clause, a default page of 25 and `createdAt` order (until US3), mapped with `toItem`, returning `{ data, meta: { pagination: { page, pageSize, pageCount, total } } }`. Depends on T913, T914, T929.
+- [X] T931 [US1] Wire `GET /:slug` for collection types in `apps/api/src/routes/content-api.ts`: `resolveSchema`, then `parseContentQuery` (filters only for now), then `list`. Unblock the T917 draft-leak test. Run T924–T926 to green.
 
 **Checkpoint**: token holders get correct, flat, published-only results for Strapi filter queries.
 
@@ -183,21 +183,21 @@ This phase comes first because every later story's HTTP tests depend on the gate
 
 ### Tests
 
-- [ ] T932 [P] [US2] Unit tests in `packages/domain/tests/content-query/parse-query.validation.test.ts`:
+- [X] T932 [P] [US2] Unit tests in `packages/domain/tests/content-query/parse-query.validation.test.ts`:
   - an unknown top-level parameter (`foo=bar`) → 400 naming `foo`
   - wrong value shapes: `$in` given a scalar, `$between` with 1 value, `$null: "maybe"`
   - type mismatches: `views $gt abc`, `releasedOn $eq not-a-date`
   - an unknown or inactive locale
   - several issues reported together in one error
-- [ ] T933 [P] [US2] HTTP tests in `apps/api/tests/content-api.errors.integration.test.ts`, with a valid token from `createTestToken`:
+- [X] T933 [P] [US2] HTTP tests in `apps/api/tests/content-api.errors.integration.test.ts`, with a valid token from `createTestToken`:
   - every request in quickstart.md §3 → 400 `{ data: null, error: { status: 400, name: "ValidationError", message, details.errors[] } }`
   - a service stubbed to throw an error containing `select … params:` → exactly the generic 500 body
   - every error body (including 401/403/404/429) fails `/select |params:|\.ts:\d+|at /i` (SC-904)
 
 ### Implementation
 
-- [ ] T934 [US2] Implement the top-level parser in `packages/domain/src/content-query/parse-query.ts`. Allowed keys are exactly `filters`, `sort`, `pagination`, `fields`, `locale` and `populate`; anything else is a 400 (FR-002). It resolves `locale` against `schema.locales` (unknown or inactive → 400; omitted → default), collects every issue into one `validationError`, and is wired into `parseContentQuery` in `index.ts`.
-- [ ] T935 [US2] Extend the router's error middleware in `apps/api/src/routes/content-api.ts` to cover qs parse failures and `resolveSchema` errors, logging unknown errors through the `@peggy/http` logger only. Run T932–T933 to green.
+- [X] T934 [US2] Implement the top-level parser in `packages/domain/src/content-query/parse-query.ts`. Allowed keys are exactly `filters`, `sort`, `pagination`, `fields`, `locale` and `populate`; anything else is a 400 (FR-002). It resolves `locale` against `schema.locales` (unknown or inactive → 400; omitted → default), collects every issue into one `validationError`, and is wired into `parseContentQuery` in `index.ts`.
+- [X] T935 [US2] Extend the router's error middleware in `apps/api/src/routes/content-api.ts` to cover qs parse failures and `resolveSchema` errors, logging unknown errors through the `@peggy/http` logger only. Run T932–T933 to green.
 
 ---
 
@@ -207,7 +207,7 @@ This phase comes first because every later story's HTTP tests depend on the gate
 
 ### Tests
 
-- [ ] T936 [P] [US3] Unit tests in `packages/domain/tests/content-query/sort-pagination.test.ts`:
+- [X] T936 [P] [US3] Unit tests in `packages/domain/tests/content-query/sort-pagination.test.ts`:
   - `sort` as a string, comma list or array parses the same; direction is case-insensitive
   - unknown field, or any of relation/media/component/dynamiczone/json/richtext/markdown → 400
   - 6 keys → 400; string and array together → 400; no sort → `createdAt:asc`
@@ -215,7 +215,7 @@ This phase comes first because every later story's HTTP tests depend on the gate
   - only `start` → `limit=25`; only `limit` → `start=0`; only `page` → `pageSize=25` (FR-016 defaults)
   - `page=0`, `pageSize=0`, `pageSize=abc`, `pageSize=maxPageSize+1` and `limit=-1` → 400
   - `withCount` accepts `true`/`false`/`"false"`
-- [ ] T937 [P] [US3] Integration tests in `packages/auth/src/content-api.sort-page.integration.test.ts`. Seed 25 documents with duplicated `views` values. Assert:
+- [X] T937 [P] [US3] Integration tests in `packages/auth/src/content-api.sort-page.integration.test.ts`. Seed 25 documents with duplicated `views` values. Assert:
   - `sort=views:desc,title:asc` matches the array form; numbers sort numerically; missing values last in both directions
   - walking every page (pageSize 10, and start/limit 10) returns all 25 `documentId`s exactly once (SC-905)
   - meta shapes `{page,pageSize,pageCount,total}` and `{start,limit,total}`
@@ -224,9 +224,9 @@ This phase comes first because every later story's HTTP tests depend on the gate
 
 ### Implementation
 
-- [ ] T938 [US3] Implement `packages/domain/src/content-query/parse-sort.ts` and `parse-pagination.ts`, per research R-07 and R-08 and FR-014/FR-016 (unsortable types, defaults, `maxSortKeys: 5`, `schema.limits.maxPageSize`), and wire them into `parse-query.ts`.
-- [ ] T939 [US3] Extend `packages/auth/src/content-query-sql.ts` with `orderBy(sortKeys)` (typed extracts, `NULLS LAST`, then `documents.id ASC`) and `pageWindow(pagination)`.
-- [ ] T940 [US3] Update `list` in `packages/auth/src/content-api.ts`: apply `orderBy`/`pageWindow`, skip the count query when `withCount=false`, and build page or offset meta (`pageCount = ceil(total/pageSize)`, 0 when empty). Pass `CONTENT_API_MAX_PAGE_SIZE` (T905) into `limits` in `resolveSchema`. Run T936–T937 to green.
+- [X] T938 [US3] Implement `packages/domain/src/content-query/parse-sort.ts` and `parse-pagination.ts`, per research R-07 and R-08 and FR-014/FR-016 (unsortable types, defaults, `maxSortKeys: 5`, `schema.limits.maxPageSize`), and wire them into `parse-query.ts`.
+- [X] T939 [US3] Extend `packages/auth/src/content-query-sql.ts` with `orderBy(sortKeys)` (typed extracts, `NULLS LAST`, then `documents.id ASC`) and `pageWindow(pagination)`.
+- [X] T940 [US3] Update `list` in `packages/auth/src/content-api.ts`: apply `orderBy`/`pageWindow`, skip the count query when `withCount=false`, and build page or offset meta (`pageCount = ceil(total/pageSize)`, 0 when empty). Pass `CONTENT_API_MAX_PAGE_SIZE` (T905) into `limits` in `resolveSchema`. Run T936–T937 to green.
 
 **Checkpoint, MVP complete**: token-gated, rate-limited Strapi filter, sort and paginate, with safe errors. Run `/code-review` and demo here.
 

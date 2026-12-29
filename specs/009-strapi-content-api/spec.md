@@ -167,7 +167,7 @@ Ada creates a read-only API token (`pk_…` with the `content:read` scope) in th
 
 **Filtering**
 
-- **FR-005**: The API MUST support the operators `$eq`, `$eqi`, `$ne`, `$nei`, `$lt`, `$lte`, `$gt`, `$gte`, `$in`, `$notIn`, `$contains`, `$notContains`, `$containsi`, `$notContainsi`, `$startsWith`, `$startsWithi`, `$endsWith`, `$endsWithi`, `$null`, `$notNull`, `$between`, with Strapi's semantics (operators without an `i` suffix are case-sensitive), except for these documented differences: `$ne` and `$nei` also match documents where the field is missing or null, and `$not` treats a missing value as "not matching" (so `$not` of a comparison includes documents without the field).
+- **FR-005**: The API MUST support the operators `$eq`, `$eqi`, `$ne`, `$nei`, `$lt`, `$lte`, `$gt`, `$gte`, `$in`, `$notIn`, `$contains`, `$notContains`, `$containsi`, `$notContainsi`, `$startsWith`, `$startsWithi`, `$endsWith`, `$endsWithi`, `$null`, `$notNull`, `$between`, with Strapi's semantics (operators without an `i` suffix are case-sensitive), except for these documented differences: the negative operators `$ne`, `$nei`, `$notIn`, `$notContains` and `$notContainsi` also match documents where the field is missing or null, and `$not` treats a missing value as "not matching" (so `$not` of a comparison includes documents without the field).
 - **FR-006**: The API MUST support `$and`, `$or` and `$not`, nestable at any position within the depth limit.
 - **FR-007**: A bare value MUST be treated as `$eq`.
 - **FR-008**: Comparisons MUST use the field's registry type: numeric types compare numerically, date/datetime/time chronologically, booleans as booleans, text-like types as text.
@@ -234,7 +234,7 @@ Ada creates a read-only API token (`pk_…` with the `content:read` scope) in th
 ### Measurable Outcomes
 
 - **SC-901**: 100% of the 21 filter operators and 3 logical operators have passing automated tests, including at least one type-aware case (number, date, boolean, text) per comparison operator.
-- **SC-902**: A recorded suite of at least 15 query examples taken from Strapi v5's REST API documentation (limited to features in scope), each with its expected result written down for a fixed seed dataset, passes in full. Expected results follow Strapi's documented behavior, except for the differences listed in the content-API contract (UUID `id`, `$ne`/`$not` missing-value handling, `populate` not expanded, `limit=-1` rejected).
+- **SC-902**: A recorded suite of at least 15 query examples taken from Strapi v5's REST API documentation (limited to features in scope), each with its expected result written down for a fixed seed dataset, passes in full. Expected results follow Strapi's documented behavior, except for the differences listed in the content-API contract (UUID `id`, negative-operator and `$not` missing-value handling, `populate` not expanded, `limit=-1` rejected).
 - **SC-903**: Every malformed query in the audit's defect list (unknown operator, `sort[0]`, `page=0`, `pageSize=abc`, multi-field sort, Strapi pagination syntax) now returns either the correct result or a 400 — zero 500s, zero silent wrong answers.
 - **SC-904**: Zero error responses contain SQL, parameter values, or stack traces, verified by a test that scans every error-case response body.
 - **SC-905**: Walking every page of a 25-document result set with ties, in both pagination modes, returns each document exactly once.

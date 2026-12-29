@@ -22,7 +22,8 @@ function int(raw: unknown, name: string, min: number, max: number, issues: Valid
 }
 
 export function parsePagination(raw: unknown, schema: SchemaDescriptor, issues: ValidationIssue[]): Pagination {
-  const fallback: Pagination = { mode: "page", page: 1, pageSize: DEFAULT_PAGE_SIZE, withCount: true };
+  const defaultSize = Math.min(DEFAULT_PAGE_SIZE, schema.limits.maxPageSize);
+  const fallback: Pagination = { mode: "page", page: 1, pageSize: defaultSize, withCount: true };
   if (raw === undefined) return fallback;
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
     issues.push({ path: ["pagination"], message: "pagination expects an object (e.g. pagination[page]=1)" });
@@ -47,10 +48,10 @@ export function parsePagination(raw: unknown, schema: SchemaDescriptor, issues: 
   }
   if (offsetMode) {
     const start = int(obj.start, "start", 0, 1_000_000_000, issues) ?? 0;
-    const limit = int(obj.limit, "limit", 1, max, issues) ?? DEFAULT_PAGE_SIZE;
+    const limit = int(obj.limit, "limit", 1, max, issues) ?? defaultSize;
     return { mode: "offset", start, limit: Math.min(limit, max), withCount };
   }
   const page = int(obj.page, "page", 1, 1_000_000_000, issues) ?? 1;
-  const pageSize = int(obj.pageSize, "pageSize", 1, max, issues) ?? Math.min(DEFAULT_PAGE_SIZE, max);
+  const pageSize = int(obj.pageSize, "pageSize", 1, max, issues) ?? defaultSize;
   return { mode: "page", page, pageSize, withCount };
 }

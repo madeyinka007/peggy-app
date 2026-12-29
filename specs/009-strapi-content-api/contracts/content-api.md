@@ -79,7 +79,7 @@ Parsing: qs with depth 10 and arrayLimit 100 (research R-01).
 - `id` is a UUID, not an integer.
 - `populate` doesn't expand anything until Slice 10.
 - `pagination[limit]=-1` is rejected (400).
-- `$ne` and `$nei` also match documents where the field is missing or null (research R-05).
+- The negative operators `$ne`, `$nei`, `$notIn`, `$notContains` and `$notContainsi` also match documents where the field is missing or null (research R-05). `$not` likewise treats a missing value as "not matching".
 - An API token is always required. There's no tokenless Public role yet (Slice 11).
 - `status=draft` preview, per-type token scopes and per-token quotas arrive in Slice 11.
 
