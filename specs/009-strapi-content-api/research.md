@@ -1,0 +1,133 @@
+# Research: Strapi-Compatible Content API (Slice 9)
+
+All findings below were verified against the repository on 2026-12-29 (Express 4.21.2, qs 6.13.0, Postgres 16, Drizzle). Each item: Decision / Rationale / Alternatives considered.
+
+## R-01 Query-string parsing
+
+**Finding (verified)**: Express 4's default "extended" parser calls `qs.parse` with qs defaults: `depth: 5`, `arrayLimit: 20`. Both silently corrupt valid Strapi queries:
+
+- `filters[$and][0][$or][0][title][$containsi]=a` (6 bracket levels) parses to `{ title: { "[$containsi]": "a" } }`: the operator becomes a literal key.
+- `filters[x][$in][25]=z` (index > 20) parses to `{ $in: { "25": "z" } }`, an object instead of an array.
+
+**Decision**: The content-API router ignores `req.query` and parses the raw query string itself (`req.originalUrl` after `?`) with `qs.parse(raw, { depth: 10, arrayLimit: 100, parameterLimit: 1000, allowPrototypes: false, allowDots: false, strictNullHandling: false })`. `qs` becomes an explicit dependency of `apps/api`.
+
+**Rationale**: Fixes both corruptions; `allowPrototypes: false` closes the `__proto__` key hazard Express's setting leaves open. Scoping to the router avoids changing query parsing for the admin routes.
+
+**Alternatives**: `app.set("query parser", …)` app-wide in `@peggy/http` (rejected: changes behavior for every admin route in a slice about the public API). Strapi's own dependency on `qs` defaults (rejected: those are the defaults that corrupt).
+
+## R-02 Where parsing/validation vs SQL generation live (P-01, P-02)
+
+**Decision**: Split into three layers:
+
+1. `packages/domain/src/content-query/`: **pure** parser/validator. Input: the qs-parsed object plus a `SchemaDescriptor` (field names → registry types, kind, localized flag) and limits. Output: a typed `ContentQuery` AST or a list of `ValidationIssue`s. No Express, Drizzle or DB imports.
+2. `packages/auth/src/content-query-sql.ts`: **SQL emitter**. Compiles the AST to Drizzle `sql` fragments (filters, order by, limit/offset, field projection).
+3. `packages/auth/src/content-api.ts`: **service**. Resolves the content type and its fields by slug, runs list/one/single queries, maps rows to flat items. Gets its DB handle by injection (`initContentApi(db)`), like `initMediaService`.
+
+The router (`apps/api/src/routes/content-api.ts`) only parses, calls the service and maps errors. It never imports `@peggy/db` (fixes the existing public handlers, which build a DB client inline and break P-01).
+
+**Rationale**: The constitution names the filter compiler as a domain module with ≥ 80% branch coverage. Putting all validation logic in the pure layer makes that coverage achievable with fast unit tests. SQL correctness is covered by integration tests.
+
+**Alternatives**: Keep everything in `query-engine.ts` (rejected: untestable without a DB, and that is the current state). Use Drizzle's relational query builder (rejected: it cannot express JSONB path predicates without raw `sql`).
+
+## R-03 DB client reuse
+
+**Finding (verified)**: `query-engine.ts` and `documents.ts` call `getDb()` → `createDbClient()` on **every query**. Each call constructs a new `pg.Pool` that is never closed, so pools leak per request. This would break SC-908 under load and exhaust Neon connections on Lambda.
+
+**Decision**: The content-API service receives the single `DbClient` created in `server.ts`/`lambda.ts`. `query-engine.ts`'s `queryPublished`/`getPublishedBySlug` are deleted. They have no other callers after the route swap except the draft-leak test, which moves to the new service.
+
+**Alternatives**: Memoize inside `getDb()` (deferred: fixes it globally but touches every admin path; tracked as a follow-up, out of scope).
+
+## R-04 Type-aware comparison on JSONB
+
+**Decision**: Every leaf predicate extracts the value according to the field's registry type:
+
+| Registry type | Extract expression | Notes |
+|---|---|---|
+| number | `CASE WHEN jsonb_typeof(data->'f')='number' THEN (data->>'f')::numeric END` | Write-time validation guarantees `typeof number`. The guard covers legacy rows. |
+| boolean | `CASE WHEN jsonb_typeof(data->'f')='boolean' THEN (data->>'f')::boolean END` | |
+| date, datetime, time | `peggy_try_timestamptz(data->>'f')` (`time`: `peggy_try_time`) | Stored as unvalidated strings; a bad value must not 500 the query. |
+| text-like (text, richtext, markdown, email, uid, enumeration) | `data->>'f'` | |
+
+`peggy_try_timestamptz(text)` and `peggy_try_time(text)` are `IMMUTABLE` plpgsql functions returning NULL on cast failure. They are added by a normal Drizzle migration, `0008_content_query_fns.sql`, which runs in the blocking CI migrate job. That is not in-request DDL (DB-03).
+
+The field name is always a bound parameter (`data->$n`), never interpolated. Client values are coerced and validated in the domain layer (R-05) before reaching SQL, so `::numeric` casts never see client-supplied junk.
+
+**Alternatives**: Lexical comparison of ISO strings (rejected: wrong across timezones and mixed date/datetime formats). Extracted typed columns per field (rejected: per-type DDL violates Principle II).
+
+## R-05 Operator semantics
+
+**Decision** (matches Strapi v5 where Strapi is defined; deliberate choices are flagged ⚑):
+
+- `$eq`/`$ne` use `=` / `IS DISTINCT FROM` ⚑ (`$ne` includes documents where the field is missing or null, which is what frontend authors expect from "not equal").
+- `$eqi`/`$nei` use `lower(x) = lower(v)` / `IS DISTINCT FROM`.
+- `$lt $lte $gt $gte` work on the typed extract. They are only valid for number/date/datetime/time/text types, and invalid on boolean (400).
+- `$in`/`$notIn` need a non-empty or empty array. `$in: []` is `FALSE` and `$notIn: []` is `TRUE` (spec edge case).
+- `$contains`, `$notContains`, `$startsWith`, `$endsWith` use `LIKE` with an escaped pattern (`\`, `%`, `_` escaped, `ESCAPE '\'`). The `…i` variants use `ILIKE`. These are text-like types only.
+- `$null: true|false` and `$notNull: true|false` test whether the key is absent or JSON `null`. Values must be booleans (`"true"`/`"false"` strings from the query string are accepted and coerced).
+- `$between: [a, b]` means `x >= a AND x <= b` (inclusive). It needs exactly 2 values.
+- `$and`/`$or` take arrays of filter objects. `$not` takes one filter object. Every leaf is wrapped as `COALESCE(pred, false)` ⚑ so `$not` inverts cleanly under SQL NULL semantics.
+- A bare value or bare array on a field means `$eq` / `$in`, as in Strapi.
+- Query-string values are strings: the domain layer coerces them per field type. A number field with `"abc"` is a 400, and a boolean only accepts `true`/`false`/`1`/`0`.
+
+**Limits**: depth ≤ 5 logical levels and ≤ 50 leaf conditions (FR-004). `$in` lists ≤ 100 values, bounded by `arrayLimit`.
+
+## R-06 System fields
+
+| API name | Source | Type |
+|---|---|---|
+| `id` | `documents.id` | uuid (opaque) |
+| `documentId` | `documents.document_id` | uuid |
+| `createdAt` | `documents.created_at` | datetime |
+| `updatedAt` | published `document_versions.created_at` | datetime |
+| `publishedAt` | `document_locales.published_at` | datetime |
+| `locale` | `document_locales.locale` | text |
+
+`documentId` filters accept only valid UUIDs (`$eq`, `$ne`, `$in`, `$notIn`, `$null` excluded); anything else is a 400. The registry already reserves all six names (`content-types.ts` `RESERVED_FIELD_NAMES`), so they cannot collide with content fields.
+
+## R-07 Sorting & tiebreaker
+
+**Decision**: Parse `sort` from a string (comma-split) or an array of strings. Each entry is `field[:asc|desc]`, case-insensitive direction. Each key uses the R-04 typed extract with `NULLS LAST`. Order: requested keys, then `documents.id ASC` as the deterministic tiebreaker. With no `sort`, the order is `createdAt:asc`, then the tiebreaker. Sorting is limited to sortable types (not relation, media, component, dynamiczone, json, richtext or markdown), with at most 5 keys.
+
+## R-08 Pagination
+
+**Decision**: Page mode (`page`, `pageSize`) and offset mode (`start`, `limit`) are mutually exclusive (400 if both are used). Values must be integers: `page ≥ 1`, `1 ≤ pageSize ≤ max`, `start ≥ 0`, `1 ≤ limit ≤ max`. The max comes from env `CONTENT_API_MAX_PAGE_SIZE`, default 100, validated in `@peggy/config`. `withCount` defaults to `true`; when `false`, the count query is skipped. Meta shapes follow Strapi (`pageCount` = `ceil(total/pageSize)`; 0 when total is 0).
+
+`limit=-1` (Strapi's "all") is **not supported** and returns 400. It conflicts with the cap.
+
+## R-09 Field selection & populate placeholder
+
+- **`fields`**: a string (comma-split) or an array. Each name must be a content field of a non-relation type or a system field. `id` and `documentId` are always included. Projection happens in the response mapper, not in SQL, because a JSONB subset can't be selected cheaply per key and payloads are small.
+- **`populate`**: accepted as `*`, a string, an array, or a nested object, with shape-only validation. Nothing is expanded. When present, `meta.notices = ["populate is not yet supported; relations and media are returned unexpanded"]`. Relation, media, component and dynamiczone values come back exactly as stored in `data` (today's behavior).
+
+## R-10 Routes & single types
+
+- `GET /api/v1/public/:slug` lists a collection, or returns the single object for a single type.
+- `GET /api/v1/public/:slug/:documentId` gets one document of a collection type. On a single type it's a 404. A non-UUID `documentId` is a 400.
+- **Single-type data rule**: the published document with the earliest `createdAt` in the locale. The admin API doesn't stop a second single-type document being created today; preventing that is noted as a follow-up.
+- **Slug lookup is removed** (FR-025). Clients use `filters[<uidField>][$eq]=…`.
+- **`locale`**: must be an active `locales.code`, otherwise 400. When omitted, the default locale is used.
+
+## R-11 Errors
+
+`ContentApiError` (domain) has `status` and `name` (`ValidationError` | `NotFoundError` | `InternalServerError`), plus `message` and `details`. `details.errors` holds `{ path: string[], message }` items, matching Strapi's `ValidationError.details.errors`.
+
+The router's error middleware maps known errors directly. Anything unknown is logged server-side with the request id and returned as a generic 500 body. Messages never interpolate SQL or DB errors (FR-027).
+
+## R-12 Tests that actually run (FR-028, SC-906)
+
+**Findings (verified)**:
+
+- `packages/auth` and `packages/domain` both have `"test": "echo \"no tests yet\""`, so `pnpm test` (`nx run-many -t test`) runs nothing there.
+- `packages/auth/vitest.config.ts` already targets `peggy_test`, but that database doesn't exist locally.
+- The CI `integration` job has a Postgres 16 service but runs `echo "integration tests pending"`.
+
+**Decision**:
+
+- **`packages/domain`**: add vitest; `test` runs unit tests with coverage (threshold: 80% branches on `content-query/**`).
+- **`packages/auth`**: split into `test:unit` (no DB) and `test:integration` (needs `DATABASE_URL`); `test` runs both locally.
+- **Root script `db:test:setup`**: creates `peggy_test` if missing and runs migrations against it.
+- **CI `integration` job**: create `peggy_test` on the service, migrate, run `pnpm --filter @peggy/auth test:integration`. The draft-leak suite is included, making it the hard gate the constitution requires.
+
+## R-13 Performance (SC-908)
+
+1,000 published docs, one page of 25: the plan uses 2 queries (count + page) over an indexed join (`document_locales` PK, `documents.content_type_id`). JSONB predicates scan within one content type, which is acceptable at this scale. A GIN index on `document_versions.data` is **not** added in this slice. A seeded benchmark in the quickstart verifies the target, and GIN/expression indexes are the documented next step if it misses.
